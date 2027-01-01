@@ -74,8 +74,8 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
             Interlocked.CompareExchange(ref _pending, null, pending);
         }
 
-        if (reply.Error is { } error)
-            throw new CommandRejectedException(error);
+        if (reply.Error is { } rejection)
+            throw new CommandRejectedException(rejection);
         return reply.Data;
     }
 

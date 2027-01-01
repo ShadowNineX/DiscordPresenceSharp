@@ -1,6 +1,16 @@
 # DiscordPresenceSharp
 
+[![NuGet](https://img.shields.io/nuget/v/DiscordPresenceSharp?label=NuGet&logo=nuget)](https://www.nuget.org/packages/DiscordPresenceSharp)
+
 Publish Rich Presence from a .NET app through Discord desktop IPC. DiscordPresenceSharp targets **.NET 10 and .NET 11**, uses a fluent async API, and has zero runtime NuGet dependencies.
+
+## Install
+
+Run this in your application project.
+
+```sh
+dotnet add package DiscordPresenceSharp
+```
 
 | Platform | Transport |
 | --- | --- |
@@ -19,21 +29,6 @@ dotnet run --project examples/QuickStart --framework net11.0 -- YOUR_APPLICATION
 ```
 
 The example displays the activity acknowledgement, reports disconnects and reconnects, and clears presence when you press Ctrl+C. Use `--framework net10.0` to run it with the .NET 10 runtime.
-
-### Install the local package
-
-From the repository root, build the package.
-
-```sh
-dotnet pack src/DiscordPresenceSharp -c Release -o artifacts/packages
-```
-
-From your application project, reference version `0.2.0` and add the package folder for the restore.
-
-```sh
-dotnet add package DiscordPresenceSharp --version 0.2.0 --no-restore
-dotnet restore -p:RestoreAdditionalProjectSources="<absolute-path-to-artifacts/packages>"
-```
 
 ### Publish and update presence
 
@@ -130,7 +125,7 @@ The [publish workflow](.github/workflows/publish.yml) builds and attests the NuG
 Verify the package from the workflow artifact with the GitHub CLI.
 
 ```sh
-gh attestation verify DiscordPresenceSharp.0.2.0.nupkg --repo ShadowNineX/DiscordPresenceSharp
+gh attestation verify DiscordPresenceSharp.0.2.1.nupkg --repo ShadowNineX/DiscordPresenceSharp
 ```
 
-NuGet.org adds a repository signature to its copy of the package. Verify that signature with `dotnet nuget verify --all DiscordPresenceSharp.0.2.0.nupkg` on the registry download.
+NuGet.org adds a repository signature to its copy of the package. Verify that signature with `dotnet nuget verify --all DiscordPresenceSharp.0.2.1.nupkg` on the registry download.

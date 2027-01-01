@@ -82,5 +82,5 @@ jobs:
       - name: Publish to nuget.org
         env:
           PACKAGE_PATH: ${{ steps.package.outputs.path }}
-          TEMPORARY_NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "$PACKAGE_PATH" --api-key "$TEMPORARY_NUGET_KEY" --source https://api.nuget.org/v3/index.json
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "$PACKAGE_PATH" --source https://api.nuget.org/v3/index.json

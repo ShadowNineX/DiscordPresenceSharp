@@ -51,6 +51,44 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public async Task SubscribesToAndReceivesActivityInvites()
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        Task subscribing = client.SubscribeAsync(ActivitySubscription.Invite, server.Token);
+        JsonElement subscribe = await server.CommandAsync("SUBSCRIBE");
+        Assert.Equal("ACTIVITY_INVITE", subscribe.GetProperty("evt").GetString());
+        await server.AckAsync(subscribe);
+        await subscribing;
+
+        await server.WriteAsync(1, """
+            {"cmd":"DISPATCH","evt":"ACTIVITY_INVITE","data":{
+              "type":1,"user":{"id":"4321","username":"pilot"},
+              "activity":{"application_id":"123456789","name":"Flight","party":{"id":"crew","size":[2,5]},
+                          "assets":{"invite_cover_image":"cover123"}},
+              "channel_id":"7654","message_id":"9876"}}
+            """);
+        await using var events = client.ReadEventsAsync(server.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        DiscordEvent.ActivityInvite invite = await NextAsync<DiscordEvent.ActivityInvite>(events);
+        Assert.Equal(1, invite.Type);
+        Assert.Equal("4321", invite.User.Id);
+        Assert.Equal("7654", invite.ChannelId);
+        Assert.Equal("9876", invite.MessageId);
+        Assert.Equal("123456789", invite.Activity.ApplicationId);
+        Assert.Equal("Flight", invite.Activity.Name);
+        Assert.Equal(new DiscordActivityParty("crew", 2, 5, null), invite.Activity.Party);
+        Assert.Equal("cover123", invite.Activity.Assets?.InviteCoverImage);
+
+        Task unsubscribing = client.UnsubscribeAsync(ActivitySubscription.Invite, server.Token);
+        JsonElement unsubscribe = await server.CommandAsync("UNSUBSCRIBE");
+        Assert.Equal("ACTIVITY_INVITE", unsubscribe.GetProperty("evt").GetString());
+        await server.AckAsync(unsubscribe);
+        await unsubscribing;
+        Assert.Equal(ActivitySubscription.None, client.Subscription);
+    }
+
+    [Fact]
     public async Task IgnoresAnAcknowledgementOfTheWrongSubscription()
     {
         await using var server = new Fixture();
@@ -231,8 +269,9 @@ public sealed class SessionTests
         await first.AckAsync(await first.CommandAsync("SUBSCRIBE"));
         await subscribe;
         Task initial = client.SetPresenceAsync(DiscordActivity.Create().WithState("Acknowledged"), first.Token);
-        await first.AckAsync(await first.CommandAsync("SET_ACTIVITY"));
+        await first.AckAsync(await first.CommandAsync("SET_ACTIVITY"), """{"assets":{"large_image":"first-id"}}""");
         await initial;
+        Assert.Equal("first-id", client.CurrentPresenceDetails?.Assets?.LargeImage);
         Task interrupted = client.SetPresenceAsync(DiscordActivity.Create().WithState("Unacknowledged"), first.Token);
         await first.CommandAsync("SET_ACTIVITY");
         await first.WriteAsync(2, """{"code":1000,"message":"Restarting"}""");
@@ -244,12 +283,13 @@ public sealed class SessionTests
         await second.AckAsync(await second.CommandAsync("SUBSCRIBE"));
         JsonElement restored = await second.CommandAsync("SET_ACTIVITY");
         Assert.Equal("Acknowledged", restored.GetProperty("args").GetProperty("activity").GetProperty("state").GetString());
-        await second.AckAsync(restored);
+        await second.AckAsync(restored, """{"assets":{"large_image":"reconnected-id"}}""");
         await using var events = client.ReadEventsAsync(second.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
         await NextAsync<DiscordEvent.Ready>(events);
         await NextAsync<DiscordEvent.Disconnected>(events);
         await NextAsync<DiscordEvent.Ready>(events);
         Assert.True(client.IsConnected);
+        Assert.Equal("reconnected-id", client.CurrentPresenceDetails?.Assets?.LargeImage);
         Assert.Equal(2, opened);
     }
 

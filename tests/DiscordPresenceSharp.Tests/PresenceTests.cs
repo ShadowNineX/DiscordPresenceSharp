@@ -26,6 +26,7 @@ public sealed class PresenceTests
             .WithTimestamps(DateTimeOffset.UnixEpoch.AddMilliseconds(10_001), DateTimeOffset.UnixEpoch.AddSeconds(12))
             .WithLargeImage(new("workshop", "The workshop", "https://example.com/workshop"))
             .WithSmallImage(new("https://example.com/plane.png", "Plane", "https://example.com/plane"))
+            .WithInviteCoverImage("hangar-banner")
             .WithParty(new("team", 2, 4, PartyPrivacy.Public))
             .WithSecrets(new("join-me", "spectate-me", "match-me"))
             .WithInstance()
@@ -43,14 +44,15 @@ public sealed class PresenceTests
         Assert.Equal("https://example.com/state", payload.GetProperty("state_url").GetString());
         Assert.Equal(5, payload.GetProperty("type").GetInt32());
         Assert.Equal(2, payload.GetProperty("status_display_type").GetInt32());
-        Assert.Equal(10_001, payload.GetProperty("timestamps").GetProperty("start").GetInt64());
-        Assert.Equal(12_000, payload.GetProperty("timestamps").GetProperty("end").GetInt64());
+        Assert.Equal(10, payload.GetProperty("timestamps").GetProperty("start").GetInt64());
+        Assert.Equal(12, payload.GetProperty("timestamps").GetProperty("end").GetInt64());
         Assert.Equal("https://example.com/plane.png", payload.GetProperty("assets").GetProperty("small_image").GetString());
         Assert.Equal("Plane", payload.GetProperty("assets").GetProperty("small_text").GetString());
         Assert.Equal("https://example.com/plane", payload.GetProperty("assets").GetProperty("small_url").GetString());
         Assert.Equal("workshop", payload.GetProperty("assets").GetProperty("large_image").GetString());
         Assert.Equal("The workshop", payload.GetProperty("assets").GetProperty("large_text").GetString());
         Assert.Equal("https://example.com/workshop", payload.GetProperty("assets").GetProperty("large_url").GetString());
+        Assert.Equal("hangar-banner", payload.GetProperty("assets").GetProperty("invite_cover_image").GetString());
         Assert.Equal("team", payload.GetProperty("party").GetProperty("id").GetString());
         Assert.Equal(2, payload.GetProperty("party").GetProperty("size")[0].GetInt32());
         Assert.Equal(4, payload.GetProperty("party").GetProperty("size")[1].GetInt32());
@@ -70,9 +72,29 @@ public sealed class PresenceTests
         await server.WriteAsync(3, "barrier");
         Assert.Equal(4, (await server.ReadAsync()).Opcode);
         Assert.False(publish.IsCompleted);
-        await server.AckAsync(command, """{"name":"Pilot"}""");
+        await server.AckAsync(command, """
+            {"name":"Pilot","application_id":"123456789","type":5,
+             "timestamps":{"start":10000,"end":12000},
+             "assets":{"large_image":"1234","small_image":"mp:external/image.png","invite_cover_image":"5678"},
+             "party":{"id":"team","size":[2,4],"privacy":1},
+             "buttons":["Visit",{"label":"Map","url":"https://example.com/map"}]}
+            """);
         await publish;
         Assert.Same(activity, client.CurrentPresence);
+        DiscordActivityDetails details = Assert.IsType<DiscordActivityDetails>(client.CurrentPresenceDetails);
+        Assert.Equal("123456789", details.ApplicationId);
+        Assert.Equal(ActivityType.Competing, details.Type);
+        Assert.Equal("1234", details.Assets?.LargeImage);
+        Assert.Equal("mp:external/image.png", details.Assets?.SmallImage);
+        Assert.Equal("5678", details.Assets?.InviteCoverImage);
+        Assert.Equal(10000L, details.StartTimestamp);
+        Assert.Equal(new DiscordActivityParty("team", 2, 4, PartyPrivacy.Public), details.Party);
+        Assert.Equal(new DiscordActivityButton("Visit", null), details.Buttons[0]);
+        Assert.Equal(new DiscordActivityButton("Map", "https://example.com/map"), details.Buttons[1]);
+        DiscordEvent.PresenceUpdated? updated = null;
+        while (client.TryReadEvent(out DiscordEvent? notification))
+            updated ??= notification as DiscordEvent.PresenceUpdated;
+        Assert.Same(details, Assert.IsType<DiscordEvent.PresenceUpdated>(updated).Details);
 
         await client.SetPresenceAsync(activity.WithButtons(new ActivityButton("Visit", "https://example.com")), server.Token);
         Task first = client.UpdatePresenceAsync(current => current.WithState("Testing"), server.Token);
@@ -93,6 +115,24 @@ public sealed class PresenceTests
         await server.AckAsync(clear);
         await clearing;
         Assert.Null(client.CurrentPresence);
+        Assert.Null(client.CurrentPresenceDetails);
+    }
+
+    [Fact]
+    public async Task PublishesInviteCoverAsTheOnlyAsset()
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        var activity = DiscordActivity.Create().WithInviteCoverImage("https://example.com/banner.png");
+        Task setting = client.SetPresenceAsync(activity, server.Token);
+        JsonElement command = await server.CommandAsync("SET_ACTIVITY");
+        JsonElement assets = command.GetProperty("args").GetProperty("activity").GetProperty("assets");
+        Assert.Equal("https://example.com/banner.png", assets.GetProperty("invite_cover_image").GetString());
+        Assert.False(assets.TryGetProperty("large_image", out _));
+        await server.AckAsync(command);
+        await setting;
+        Assert.Null(client.CurrentPresenceDetails);
     }
 
     [Fact]

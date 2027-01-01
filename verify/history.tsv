@@ -56,3 +56,22 @@ ts	id	event	commit	hash	note	result
 2027-01-01T09:21:35Z	ipc-envelope	sync	7ad7126	1cac84f4adc43f5c	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
 2027-01-01T09:21:35Z	reconnect-stop	run	7ad7126	5382c1479572f036	exit 0, 2.4 s	holds
 2027-01-01T09:21:38Z	reconnect-stop	sync	7ad7126	5382c1479572f036	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:30:49Z	launch-desktop	retire	da9ad98		The library now targets Rich Presence over Discord desktop IPC. OS launch registration was removed.	retired
+2027-01-01T09:33:49Z	ipc-invite	add	da9ad98	71cc50a63531fb49	An activity invite exposes the cover image from the received activity payload.	unchecked
+2027-01-01T09:33:56Z	ipc-invite	run	da9ad98	71cc50a63531fb49	exit 0, 4.3 s	holds
+2027-01-01T09:34:01Z	ipc-ready	run	da9ad98	bd692f7828cabeda	exit 0, 8.1 s	holds
+2027-01-01T09:34:09Z	ipc-ready	sync	da9ad98	bd692f7828cabeda	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:09Z	ipc-replay	run	da9ad98	a97593576dc3e32d	exit 0, 7.5 s	holds
+2027-01-01T09:34:17Z	ipc-replay	sync	da9ad98	a97593576dc3e32d	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:17Z	ipc-clear	run	da9ad98	5224559cc6d40690	exit 0, 2.1 s	holds
+2027-01-01T09:34:19Z	ipc-clear	sync	da9ad98	5224559cc6d40690	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:19Z	ipc-correlation	run	da9ad98	03d43e5df0b750b7	exit 0, 4.1 s	holds
+2027-01-01T09:34:24Z	ipc-correlation	sync	da9ad98	03d43e5df0b750b7	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:24Z	ipc-timeout	run	da9ad98	bbdddb5e83d6fdd1	exit 0, 2.6 s	holds
+2027-01-01T09:34:27Z	ipc-timeout	sync	da9ad98	bbdddb5e83d6fdd1	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:27Z	avatar-host	run	da9ad98	4511d74ce18e049c	exit 0, 4.1 s	holds
+2027-01-01T09:34:31Z	avatar-host	sync	da9ad98	4511d74ce18e049c	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:31Z	ipc-envelope	run	da9ad98	03d43e5df0b750b7	exit 0, 2.1 s	holds
+2027-01-01T09:34:33Z	ipc-envelope	sync	da9ad98	03d43e5df0b750b7	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds
+2027-01-01T09:34:34Z	reconnect-stop	run	da9ad98	a97593576dc3e32d	exit 0, 2.5 s	holds
+2027-01-01T09:34:36Z	reconnect-stop	sync	da9ad98	a97593576dc3e32d	Reviewed the Rich Presence-only API, IPC invite dispatch and typed activity acknowledgement. Reran the named check.	holds

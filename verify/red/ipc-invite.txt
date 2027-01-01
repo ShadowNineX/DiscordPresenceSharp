@@ -1,0 +1,24 @@
+FAIL ipc-invite: xUnit exited 2
+Seeded defect: assets.String("invite_cover_image") -> assets.String("missing_field")
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *SubscribesToAndReceivesActivityInvites
+Running tests from <scratch>\negative\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.SubscribesToAndReceivesActivityInvites (2s 137ms)
+  from <scratch>\negative\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Assert.Equal() Failure: Strings differ
+  Expected: "cover123"
+  Actual:   null
+    at DiscordPresenceSharp.Tests.SessionTests.SubscribesToAndReceivesActivityInvites() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:81
+    at DiscordPresenceSharp.Tests.SessionTests.SubscribesToAndReceivesActivityInvites() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:88
+    at DiscordPresenceSharp.Tests.SessionTests.SubscribesToAndReceivesActivityInvites() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:88
+    at DiscordPresenceSharp.Tests.SessionTests.SubscribesToAndReceivesActivityInvites() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:88
+    --- End of stack trace from previous location ---
+<scratch>\negative\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+0/x1/?0] (2s 419ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 2s 901ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

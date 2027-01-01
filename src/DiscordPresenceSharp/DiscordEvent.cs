@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace DiscordPresenceSharp;
 
 [Flags]
-public enum ActivitySubscription { None = 0, Join = 1, Spectate = 2, JoinRequest = 4 }
+public enum ActivitySubscription { None = 0, Join = 1, Spectate = 2, JoinRequest = 4, Invite = 8 }
 
 public enum AvatarFormat { Automatic, Png, Jpeg, Webp, Gif }
 
@@ -58,11 +58,16 @@ public abstract record DiscordEvent
     public sealed record Ready(DiscordConnection Connection) : DiscordEvent;
     public sealed record Disconnected(Exception? Reason) : DiscordEvent;
     public sealed record ConnectionFailed(Exception Reason) : DiscordEvent;
-    public sealed record PresenceUpdated(DiscordActivity? Activity, JsonElement Data) : DiscordEvent;
+    public sealed record PresenceUpdated(DiscordActivity? Activity, JsonElement Data) : DiscordEvent
+    {
+        public DiscordActivityDetails? Details { get; init; }
+    }
     public sealed record SubscriptionChanged(ActivitySubscription Subscription, bool Subscribed) : DiscordEvent;
     public sealed record Join(string Secret) : DiscordEvent;
     public sealed record Spectate(string Secret) : DiscordEvent;
     public sealed record JoinRequest(DiscordUser User) : DiscordEvent;
+    public sealed record ActivityInvite(int Type, DiscordUser User, DiscordActivityDetails Activity,
+        string ChannelId, string MessageId) : DiscordEvent;
     public sealed record Error(DiscordRpcException Exception) : DiscordEvent;
     /// <summary>An incoming RPC message, including messages represented by typed events.</summary>
     public sealed record Message(string? Command, string? Event, string? Nonce, JsonElement Data) : DiscordEvent;

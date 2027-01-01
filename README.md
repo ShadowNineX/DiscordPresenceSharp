@@ -1,92 +1,124 @@
 # DiscordPresenceSharp
 
-DiscordPresenceSharp publishes Rich Presence through the running Discord desktop app. The runtime library has no NuGet dependencies and targets .NET 10 and .NET 11.
+Publish Rich Presence from a .NET app through Discord desktop IPC. DiscordPresenceSharp targets **.NET 10 and .NET 11**, uses a fluent async API, and has zero runtime NuGet dependencies.
+
+| Platform | Transport |
+| --- | --- |
+| Windows | Named pipes |
+| Linux | Unix sockets, including common Discord and Vesktop sandbox paths |
+| macOS | Unix sockets |
 
 ## Quick start
 
-Create an application in the [Discord Developer Portal](https://discord.com/developers/applications), copy its numeric **Application ID**, and open the Discord desktop app. Run the example from the repository root with the .NET 11 SDK.
+1. Open the Discord desktop app.
+2. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and copy its **Application ID**.
+3. From the repository root, run the example with the .NET 11 SDK.
 
 ```sh
-dotnet run --project examples/QuickStart -f net11.0 -- YOUR_APPLICATION_ID
+dotnet run --project examples/QuickStart --framework net11.0 -- YOUR_APPLICATION_ID
 ```
 
-You can run the same example with `-f net10.0` when the .NET 10 runtime is installed. Press Ctrl+C to clear the activity.
+The example displays the activity acknowledgement, reports disconnects and reconnects, and clears presence when you press Ctrl+C. Use `--framework net10.0` to run it with the .NET 10 runtime.
+
+### Install the local package
+
+From the repository root, build the package.
+
+```sh
+dotnet pack src/DiscordPresenceSharp -c Release -o artifacts/packages
+```
+
+From your application project, reference version `0.2.0` and add the package folder for the restore.
+
+```sh
+dotnet add package DiscordPresenceSharp --version 0.2.0 --no-restore
+dotnet restore -p:RestoreAdditionalProjectSources="<absolute-path-to-artifacts/packages>"
+```
+
+### Publish and update presence
 
 ```csharp
 using DiscordPresenceSharp;
 
-await using var client = new DiscordPresenceClient("YOUR_APPLICATION_ID");
-await client.ConnectAsync();
-
+const string applicationId = "YOUR_APPLICATION_ID";
 var activity = DiscordActivity.Create()
     .WithDetails("Building a new project")
     .WithState("In the workshop")
     .WithTimestamps(DateTimeOffset.UtcNow)
     .WithButtons(new ActivityButton("Project site", "https://example.com"));
 
-await client.SetPresenceAsync(activity);
+await using var client = new DiscordPresenceClient(applicationId, new()
+{
+    InitialPresence = activity
+});
+
+await client.ConnectAsync();
 await client.UpdatePresenceAsync(current => current.WithState("Testing the build"));
 await Task.Delay(TimeSpan.FromSeconds(30));
-await client.ClearPresenceAsync();
 ```
 
-The fluent methods return immutable snapshots. You can also configure display type, name, details and state URLs, uploaded asset keys or supported external image URLs, timestamps, party size and privacy, join/spectate/match secrets, and up to two buttons. Discord controls feature visibility and may ignore fields for some applications. For example, check buttons from a second account.
+Use `SetPresenceAsync` to publish a new snapshot on an open connection and `ClearPresenceAsync` to remove it explicitly. Fluent methods return new snapshots. Update callbacks receive the last acknowledged activity and run under the client lock, so keep them synchronous and limit them to editing that snapshot.
 
-## Connections and events
+## Rich Presence features
 
-Windows uses named pipes. Linux and macOS use Unix sockets. Automatic discovery checks slots 0 through 9 and common sandbox paths, including Discord Flatpak, Snap, and Vesktop. Set `DiscordIpcOptions.PipeIndex` to pin a slot, `SocketDirectory` to use an explicit Unix socket directory, or `Transport` to supply a fresh full-duplex stream per connection. Custom transports must honor cancellation and unblock reads on disposal. The client contacts the desktop app in the same operating system by default.
+- **Display.** Playing, Listening, Watching, and Competing activities, with a choice of name, state, or details for the status text.
+- **Links and artwork.** Clickable state and details, large and small images, hover text, image links, an invite cover image, and up to two buttons. Supply an uploaded asset key or a supported external image URL.
+- **Timing and parties.** Start and end times, current and maximum party size, party privacy, and activity secrets. Pass `DateTimeOffset` values. The client sends Unix seconds as shown in Discord's desktop `SET_ACTIVITY` example.
+- **Publication results.** `CurrentPresence` keeps your last acknowledged snapshot. `CurrentPresenceDetails` contains the optional activity object Discord returned, including resolved artwork, party metadata, and button data when available.
 
-`ConnectAsync` returns after READY and throws on an initial connection failure. To start alongside Discord, use `WaitForConnectionAsync(cancellationToken)` to retry transient connection failures until Discord becomes available or the token is canceled. After a successful connection the client automatically retries unexpected disconnects with bounded backoff and restores acknowledged subscriptions and presence. Calls that need a live connection throw while disconnected. If an in-flight command times out or is canceled after transmission, the connection is reset and only previously acknowledged state is restored. `DisconnectAsync` stops automatic reconnects and attempts to clear presence. Reconnecting the same client restores its last acknowledged state. Dispose the client to stop it permanently.
+### Invites and join requests
 
-Consume `ReadEventsAsync` in one task, or drain `TryReadEvent` on your game thread. The queue retains 128 messages by default and drops the oldest on overflow. `DroppedEvents` counts them. Incoming raw RPC messages and typed notifications share that queue. Treat join secrets in event payloads as sensitive and avoid logging them. Awaited commands surface Discord rejections as `DiscordRpcException` with its code and command. Connection failures and disconnects also appear in the event stream.
+Publish party metadata and a join secret to make an activity joinable. Keep secrets opaque and resolve them through your app's own session lookup.
 
 ```csharp
-await client.SubscribeAsync(ActivitySubscription.Join | ActivitySubscription.JoinRequest);
+await client.SubscribeAsync(
+    ActivitySubscription.Join | ActivitySubscription.JoinRequest | ActivitySubscription.Invite,
+    cancellationToken);
+
 await foreach (var notification in client.ReadEventsAsync(cancellationToken))
 {
-    if (notification is DiscordEvent.JoinRequest request)
+    switch (notification)
     {
-        // Ask the local user before accepting. Here we decline.
-        await client.RespondToJoinRequestAsync(request.User, accept: false, cancellationToken);
-    }
-
-    if (notification is DiscordEvent.Join join)
-    {
-        // Pass join.Secret to your own validated session lookup.
+        case DiscordEvent.Join join:
+            await JoinSessionAsync(join.Secret, cancellationToken);
+            break;
+        case DiscordEvent.JoinRequest request:
+            bool accept = await AskUserAsync(request.User.DisplayName, cancellationToken);
+            await client.RespondToJoinRequestAsync(request.User, accept, cancellationToken);
+            break;
+        case DiscordEvent.ActivityInvite invite:
+            Console.WriteLine($"{invite.User.DisplayName} invited you to {invite.Activity.Name}");
+            break;
     }
 }
 ```
 
-Publish party metadata and a join secret for joinable activities. `RegisterLaunchAsync(DiscordLaunchTarget.ForExecutable(path))` or `DiscordLaunchTarget.ForSteam("12345")` configures per-user launch handling when explicitly called. Windows uses the current user's registry, Linux uses a desktop entry and `xdg-mime`, and macOS writes launch metadata for installed Discord channels. Discord may restrict launch behavior, especially on macOS. Spectate messages and payloads are supported at the protocol level, while current desktop clients may no longer emit spectate events. A separate account and supported Discord client are needed to verify the join flow end to end.
+`JoinSessionAsync` and `AskUserAsync` represent your application's session lookup and approval UI. Subscribe to `ActivitySubscription.Spectate` to receive `DiscordEvent.Spectate`. Discord and your application's configuration determine which events arrive and which activity fields other users can see.
 
-## Migrating from Discord RPC C#
+## Connections and errors
 
-| What you used before | DiscordPresenceSharp |
-|---|---|
-| Initialize, deinitialize, shutdown-only and dispose | `ConnectAsync` or `WaitForConnectionAsync`, `DisconnectAsync`, `ClearOnDisconnect`, `await using` |
-| Set, clear, clone or update presence | `SetPresenceAsync`, `ClearPresenceAsync`, immutable fluent edits and atomic `UpdatePresenceAsync` |
-| Set presence or subscriptions before starting | `DiscordIpcOptions.InitialPresence` and `InitialSubscriptions` |
-| Synchronize state, duplicate suppression and automatic reconnect | `SynchronizeAsync`, `SkipIdenticalPresence`, and `AutoReconnect` |
-| Subscribe, unsubscribe, and answer join requests | `SetSubscriptionsAsync`, `SubscribeAsync`, `UnsubscribeAsync`, and `RespondToJoinRequestAsync` |
-| Callback events, manual `Invoke()`, and loggers | `ReadEventsAsync` for background consumption and logging, or `TryReadEvent` for polling |
-| Current user, client configuration and avatar links | `Connection`, `DiscordUser.GetAvatarUrl`, and `GetAvatarDecorationUrl` |
-| Pipe selection, process ID, custom transport and queue size | `PipeIndex`, `ProcessId`, `Transport`, and `EventCapacity` |
-| Launch registration for an executable or Steam title | `RegisterLaunchAsync` with an explicit `DiscordLaunchTarget` |
+- `ConnectAsync` waits for READY and any configured startup activity or subscriptions. Use `WaitForConnectionAsync` to retry transient failures while Discord is starting.
+- An unexpected disconnect triggers automatic reconnect with backoff and restores acknowledged subscriptions and presence. `DisconnectAsync` stops automatic reconnects and attempts to clear presence. Disposing closes the client permanently.
+- Awaited command rejections surface as `DiscordRpcException`, with Discord's error code and command when present. A command canceled or timed out after sending resets the session, so unacknowledged changes are not replayed.
+- Read events from one `ReadEventsAsync` enumeration or poll `TryReadEvent` on your own loop. The bounded queue drops its oldest entry when full. `DroppedEvents` counts those entries. Event payloads can contain activity secrets, so redact those fields before logging.
 
-`ConnectTimeout` bounds discovery, READY, and state restoration. Its default is four seconds. `CommandTimeout` bounds each request and defaults to five seconds. Both accept positive `TimeSpan` values up to five minutes. Reconnect, duplicate suppression, and clear on disconnect are enabled by default. Update callbacks run under the client lock, so keep them synchronous and limit them to transforming the activity.
+### Configuration
 
-## Build, test and pack
+| `DiscordIpcOptions` | Default | Purpose |
+| --- | --- | --- |
+| `PipeIndex`, `SocketDirectory` | Automatic | Pin a slot from 0 to 9, or point discovery at a Unix socket directory. |
+| `Transport` | Platform transport | Supply a fresh duplex stream per connection. It must honor cancellation and unblock reads on disposal. |
+| `ConnectTimeout`, `CommandTimeout` | 4 s, 5 s | Bound connection setup, including state restoration, and individual commands respectively. Both accept positive durations up to five minutes. |
+| `AutoReconnect`, `ClearOnDisconnect`, `SkipIdenticalPresence` | Enabled | Control reconnect, shutdown cleanup, and duplicate suppression. |
+| `InitialPresence`, `InitialSubscriptions` | Empty | Publish and subscribe during first connection setup. |
+| `EventCapacity`, `ProcessId` | 128, current process | Control the event backlog and the process ID sent with presence commands. |
+
+## Development
 
 ```sh
 dotnet test --solution DiscordPresenceSharp.slnx -c Release
-dotnet pack src/DiscordPresenceSharp -c Release -o artifacts/packages
 ```
 
-To install the local package in an existing project, add the reference and restore with the local feed alongside your configured sources.
+The xUnit v3 suite exercises both target frameworks with local IPC fixtures. CI runs on Windows, Ubuntu, and macOS. Live account behavior and activity rendering depend on Discord desktop and the application configuration.
 
-```sh
-dotnet add package DiscordPresenceSharp --version 0.1.0 --no-restore
-dotnet restore -p:RestoreAdditionalProjectSources="<absolute-path-to-artifacts/packages>"
-```
-
-Based on the protocol and feature surface documented by [Discord RPC](https://docs.discord.com/developers/topics/rpc) and [Lachee's Discord RPC C#](https://github.com/Lachee/discord-rpc-csharp). Porting requires changing API calls to the async API.
+See [Discord desktop RPC](https://docs.discord.com/developers/topics/rpc) and the [Discord activity object](https://docs.discord.com/developers/events/gateway-events#activity-object) for the wire format.

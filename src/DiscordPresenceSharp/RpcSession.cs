@@ -209,6 +209,10 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
             publish(new DiscordEvent.Spectate(spectate));
         else if (kind == "ACTIVITY_JOIN_REQUEST" && ReadUser(data.Field("user")) is { } requester)
             publish(new DiscordEvent.JoinRequest(requester));
+        else if (kind == "ACTIVITY_INVITE" && data.Number("type") is { } type &&
+                 ReadUser(data.Field("user")) is { } inviter && DiscordActivityDetails.Read(data.Field("activity")) is { } activity &&
+                 data.String("channel_id") is { } channelId && data.String("message_id") is { } messageId)
+            publish(new DiscordEvent.ActivityInvite(type, inviter, activity, channelId, messageId));
     }
 
     private static string? ReadEnvelopeField(JsonElement json, string name)

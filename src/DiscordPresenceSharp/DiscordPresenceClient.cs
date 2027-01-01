@@ -5,15 +5,17 @@ using System.Threading.Channels;
 namespace DiscordPresenceSharp;
 
 /// <summary>Controls Rich Presence through one local Discord desktop IPC connection.</summary>
-public sealed partial class DiscordPresenceClient : IAsyncDisposable
+public sealed class DiscordPresenceClient : IAsyncDisposable
 {
+    private sealed record AcknowledgedActivity(DiscordActivity Activity, DiscordActivityDetails? Details);
     private const int InitialRetryDelayMilliseconds = 250;
     private const int MaximumRetryDelayMilliseconds = 8_000;
     private static readonly (ActivitySubscription Flag, string Name)[] SubscriptionNames =
     [
         (ActivitySubscription.Join, "ACTIVITY_JOIN"),
         (ActivitySubscription.Spectate, "ACTIVITY_SPECTATE"),
-        (ActivitySubscription.JoinRequest, "ACTIVITY_JOIN_REQUEST")
+        (ActivitySubscription.JoinRequest, "ACTIVITY_JOIN_REQUEST"),
+        (ActivitySubscription.Invite, "ACTIVITY_INVITE")
     ];
 
     private readonly DiscordIpcOptions _options;
@@ -22,7 +24,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     private RpcSession? _session;
     private DiscordConnection? _connection;
     private CancellationTokenSource? _reconnectDelay;
-    private DiscordActivity? _currentPresence;
+    private AcknowledgedActivity? _presence;
     private byte[]? _lastActivity;
     private bool _hasSentActivity;
     private bool _hasConnected;
@@ -47,7 +49,9 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     public bool IsConnected => Connection is not null;
     public DiscordConnection? Connection => Volatile.Read(ref _session)?.IsOpen == true
         ? Volatile.Read(ref _connection) : null;
-    public DiscordActivity? CurrentPresence => Volatile.Read(ref _currentPresence);
+    public DiscordActivity? CurrentPresence => Volatile.Read(ref _presence)?.Activity;
+    /// <summary>Activity data returned by Discord for the most recent successful publication, when supplied.</summary>
+    public DiscordActivityDetails? CurrentPresenceDetails => Volatile.Read(ref _presence)?.Details;
     public ActivitySubscription Subscription => (ActivitySubscription)Volatile.Read(ref _subscriptions);
     public long DroppedEvents => Interlocked.Read(ref _droppedEvents);
 
@@ -359,10 +363,9 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
             return;
 
         JsonElement data = await SendActivityAsync(session, payload, token).ConfigureAwait(false);
-        Volatile.Write(ref _currentPresence, activity);
         _lastActivity = key;
         _hasSentActivity = true;
-        Publish(new DiscordEvent.PresenceUpdated(activity, data));
+        AcknowledgePresence(activity, data);
     }
 
     private Task<JsonElement> SendActivityAsync(RpcSession session, ActivityPayload? activity, CancellationToken token) =>
@@ -395,10 +398,10 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         if (_options.InitialPresence is { } initial)
         {
             ActivityPayload activity = initial.ToPayload();
-            await SendActivityAsync(session, activity, token).ConfigureAwait(false);
-            Volatile.Write(ref _currentPresence, initial);
+            JsonElement data = await SendActivityAsync(session, activity, token).ConfigureAwait(false);
             _lastActivity = JsonSerializer.SerializeToUtf8Bytes(activity, RpcJson.Default.ActivityPayload);
             _hasSentActivity = true;
+            AcknowledgePresence(initial, data);
         }
         Volatile.Write(ref _subscriptions, (int)_options.InitialSubscriptions);
         _hasConnected = true;
@@ -408,7 +411,18 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     {
         await RestoreSubscriptionsAsync(session, Subscription, token).ConfigureAwait(false);
         if (_hasSentActivity)
-            await SendActivityAsync(session, CurrentPresence?.ToPayload(), token).ConfigureAwait(false);
+        {
+            DiscordActivity? activity = CurrentPresence;
+            JsonElement data = await SendActivityAsync(session, activity?.ToPayload(), token).ConfigureAwait(false);
+            AcknowledgePresence(activity, data);
+        }
+    }
+
+    private void AcknowledgePresence(DiscordActivity? activity, JsonElement data)
+    {
+        DiscordActivityDetails? details = activity is null ? null : DiscordActivityDetails.Read(data);
+        Volatile.Write(ref _presence, activity is null ? null : new(activity, details));
+        Publish(new DiscordEvent.PresenceUpdated(activity, data) { Details = details });
     }
 
     private async Task RestoreSubscriptionsAsync(RpcSession session, ActivitySubscription subscriptions, CancellationToken token)
@@ -480,7 +494,8 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
 
     internal static void ValidateSubscriptions(ActivitySubscription subscriptions, string parameter)
     {
-        const ActivitySubscription all = ActivitySubscription.Join | ActivitySubscription.Spectate | ActivitySubscription.JoinRequest;
+        const ActivitySubscription all = ActivitySubscription.Join | ActivitySubscription.Spectate |
+            ActivitySubscription.JoinRequest | ActivitySubscription.Invite;
         if ((subscriptions & ~all) != ActivitySubscription.None)
             throw new ArgumentOutOfRangeException(parameter);
     }

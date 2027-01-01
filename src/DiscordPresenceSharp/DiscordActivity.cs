@@ -30,6 +30,7 @@ public sealed record DiscordActivity
     public DateTimeOffset? End { get; private init; }
     public ActivityAsset? LargeImage { get; private init; }
     public ActivityAsset? SmallImage { get; private init; }
+    public string? InviteCoverImage { get; private init; }
     public ActivityParty? Party { get; private init; }
     public ActivitySecrets? Secrets { get; private init; }
     public bool? Instance { get; private init; }
@@ -67,6 +68,14 @@ public sealed record DiscordActivity
 
     public DiscordActivity WithLargeImage(ActivityAsset? image) => this with { LargeImage = Validate(image, nameof(LargeImage)) };
     public DiscordActivity WithSmallImage(ActivityAsset? image) => this with { SmallImage = Validate(image, nameof(SmallImage)) };
+
+    /// <summary>Sets the uploaded asset key or external image URL for the game invite banner.</summary>
+    public DiscordActivity WithInviteCoverImage(string? image)
+    {
+        if (image is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(image);
+        return this with { InviteCoverImage = Text(image, 256) };
+    }
 
     public DiscordActivity WithParty(ActivityParty? party)
     {
@@ -113,9 +122,10 @@ public sealed record DiscordActivity
 
     internal ActivityPayload ToPayload() => new(
         Name, Details, DetailsUrl, State, StateUrl, Type, StatusDisplay,
-        Start is not null || End is not null ? new(Start?.ToUnixTimeMilliseconds(), End?.ToUnixTimeMilliseconds()) : null,
-        LargeImage is not null || SmallImage is not null
-            ? new(LargeImage?.Key, LargeImage?.Text, LargeImage?.Url, SmallImage?.Key, SmallImage?.Text, SmallImage?.Url)
+        Start is not null || End is not null ? new(Start?.ToUnixTimeSeconds(), End?.ToUnixTimeSeconds()) : null,
+        LargeImage is not null || SmallImage is not null || InviteCoverImage is not null
+            ? new(LargeImage?.Key, LargeImage?.Text, LargeImage?.Url, SmallImage?.Key, SmallImage?.Text, SmallImage?.Url,
+                InviteCoverImage)
             : null,
         Party is null ? null : new(Party.Id, [Party.Size, Party.Capacity], Party.Privacy),
         Secrets, Instance, Buttons.IsEmpty ? null : Buttons);
@@ -157,5 +167,5 @@ internal sealed record ActivityPayload(
 
 internal sealed record TimestampPayload(long? Start, long? End);
 internal sealed record AssetsPayload(string? LargeImage, string? LargeText, string? LargeUrl, string? SmallImage,
-    string? SmallText, string? SmallUrl);
+    string? SmallText, string? SmallUrl, string? InviteCoverImage);
 internal sealed record PartyPayload(string Id, int[] Size, PartyPrivacy Privacy);

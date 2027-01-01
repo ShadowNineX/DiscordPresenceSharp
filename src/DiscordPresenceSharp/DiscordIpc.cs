@@ -90,7 +90,7 @@ internal static class DiscordIpc
     {
         string?[] paths = [
             Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"), Environment.GetEnvironmentVariable("TMPDIR"),
-            Environment.GetEnvironmentVariable("TMP"), Environment.GetEnvironmentVariable("TEMP"), "/tmp", "/temp"
+            Environment.GetEnvironmentVariable("TMP"), Environment.GetEnvironmentVariable("TEMP"), "/tmp"
         ];
         return paths.OfType<string>().Where(Path.IsPathFullyQualified)
             .SelectMany(root => new[] { root, Path.Combine(root, "app", "com.discordapp.Discord"),

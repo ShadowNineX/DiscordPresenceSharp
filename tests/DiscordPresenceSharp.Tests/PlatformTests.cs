@@ -44,20 +44,6 @@ public sealed class PlatformTests
     }
 
     [Fact]
-    public void BuildsDesktopCommandWithoutShellSyntax()
-    {
-        string path = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, "Game directory", "Launch.exe");
-        string desktop = LaunchRegistration.BuildDesktopEntry("1234", DiscordLaunchTarget.ForExecutable(path));
-        Assert.Contains("Exec=\"", desktop, StringComparison.Ordinal);
-        Assert.Contains("Game directory", desktop, StringComparison.Ordinal);
-        Assert.Contains("\" %u\n", desktop, StringComparison.Ordinal);
-        Assert.Contains("MimeType=x-scheme-handler/discord-1234;", desktop, StringComparison.Ordinal);
-        Assert.Contains("Exec=xdg-open steam://rungameid/999\n",
-            LaunchRegistration.BuildDesktopEntry("1234", DiscordLaunchTarget.ForSteam("999")), StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => DiscordLaunchTarget.ForSteam("999 --bad"));
-    }
-
-    [Fact]
     public void CreatesAvatarAndDecorationUrls()
     {
         var user = new DiscordUser("4194304", "pilot", "0", "Pilot", "a_hash", false, 0, 0, 0, new("hash", "1"));
@@ -76,7 +62,7 @@ public sealed class PlatformTests
     [InlineData(nameof(DiscordIpcOptions.ProcessId), 0)]
     [InlineData(nameof(DiscordIpcOptions.ConnectTimeout), 0)]
     [InlineData(nameof(DiscordIpcOptions.CommandTimeout), 301)]
-    [InlineData(nameof(DiscordIpcOptions.InitialSubscriptions), 8)]
+    [InlineData(nameof(DiscordIpcOptions.InitialSubscriptions), 16)]
     public void InvalidOptionsIdentifyTheProperty(string property, int value)
     {
         var defaults = new DiscordIpcOptions();

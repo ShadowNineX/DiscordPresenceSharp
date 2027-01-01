@@ -122,3 +122,15 @@ dotnet test --solution DiscordPresenceSharp.slnx -c Release
 The xUnit v3 suite exercises both target frameworks with local IPC fixtures. CI runs on Windows, Ubuntu, and macOS. Live account behavior and activity rendering depend on Discord desktop and the application configuration.
 
 See [Discord desktop RPC](https://docs.discord.com/developers/topics/rpc) and the [Discord activity object](https://docs.discord.com/developers/events/gateway-events#activity-object) for the wire format.
+
+## Release provenance
+
+The [publish workflow](.github/workflows/publish.yml) builds and attests the NuGet package, saves the attested file as the `nuget-package` workflow artifact, and publishes through NuGet Trusted Publishing.
+
+Verify the package from the workflow artifact with the GitHub CLI.
+
+```sh
+gh attestation verify DiscordPresenceSharp.0.2.0.nupkg --repo ShadowNineX/DiscordPresenceSharp
+```
+
+NuGet.org adds a repository signature to its copy of the package. Verify that signature with `dotnet nuget verify --all DiscordPresenceSharp.0.2.0.nupkg` on the registry download.

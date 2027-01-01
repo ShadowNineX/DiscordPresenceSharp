@@ -1,0 +1,86 @@
+name: Publish to NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version in DiscordPresenceSharp.csproj
+        required: true
+        type: string
+
+concurrency:
+  group: nuget-publish
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+      PROJECT: src/DiscordPresenceSharp/DiscordPresenceSharp.csproj
+      NUGET_USER: ${{ vars.NUGET_USER }}
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Validate release version
+        id: package
+        shell: bash
+        run: |
+          version="$(dotnet msbuild "$PROJECT" -nologo -getProperty:PackageVersion)"
+          if [[ -z "$NUGET_USER" ]]; then
+            echo "::error::Set the NUGET_USER GitHub Actions variable to the nuget.org username."
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ || "$version" != "$RELEASE_VERSION" ]]; then
+            echo "::error::The requested version must match PackageVersion in the project."
+            exit 1
+          fi
+          printf 'path=artifacts/release/DiscordPresenceSharp.%s.nupkg\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test release
+        run: dotnet test --solution DiscordPresenceSharp.slnx -c Release
+
+      - name: Pack release
+        run: dotnet pack "$PROJECT" -c Release --no-build -o artifacts/release
+
+      - name: Attest the package build
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ steps.package.outputs.path }}
+
+      - name: Store the attested package
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget-package
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+
+      - name: Log in to NuGet with OIDC
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ env.NUGET_USER }}
+
+      - name: Publish to nuget.org
+        env:
+          PACKAGE_PATH: ${{ steps.package.outputs.path }}
+          TEMPORARY_NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "$PACKAGE_PATH" --api-key "$TEMPORARY_NUGET_KEY" --source https://api.nuget.org/v3/index.json

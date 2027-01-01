@@ -44,3 +44,15 @@ ts	id	event	commit	hash	note	result
 2027-01-01T09:17:54Z	ipc-envelope	sync	fb6f8d0	193e9da70da96127	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
 2027-01-01T09:17:54Z	reconnect-stop	run	fb6f8d0	f29f1f7a9f46a9a2	exit 0, 2.5 s	holds
 2027-01-01T09:17:57Z	reconnect-stop	sync	fb6f8d0	f29f1f7a9f46a9a2	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:21:10Z	ipc-ready	run	7ad7126	0843d0829cd630ea	exit 0, 7.7 s	holds
+2027-01-01T09:21:18Z	ipc-ready	sync	7ad7126	0843d0829cd630ea	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:21:18Z	ipc-replay	run	7ad7126	5382c1479572f036	exit 0, 7.7 s	holds
+2027-01-01T09:21:26Z	ipc-replay	sync	7ad7126	5382c1479572f036	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:21:26Z	ipc-correlation	run	7ad7126	1cac84f4adc43f5c	exit 0, 3.9 s	holds
+2027-01-01T09:21:30Z	ipc-correlation	sync	7ad7126	1cac84f4adc43f5c	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:21:30Z	ipc-timeout	run	7ad7126	afb3d40a74bc2ddd	exit 0, 2.4 s	holds
+2027-01-01T09:21:33Z	ipc-timeout	sync	7ad7126	afb3d40a74bc2ddd	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:21:33Z	ipc-envelope	run	7ad7126	1cac84f4adc43f5c	exit 0, 1.9 s	holds
+2027-01-01T09:21:35Z	ipc-envelope	sync	7ad7126	1cac84f4adc43f5c	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds
+2027-01-01T09:21:35Z	reconnect-stop	run	7ad7126	5382c1479572f036	exit 0, 2.4 s	holds
+2027-01-01T09:21:38Z	reconnect-stop	sync	7ad7126	5382c1479572f036	Reviewed disconnect during startup, including peer stream disposal. Reran the named check.	holds

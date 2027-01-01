@@ -7,6 +7,8 @@ namespace DiscordPresenceSharp;
 /// <summary>Controls Rich Presence through one local Discord desktop IPC connection.</summary>
 public sealed partial class DiscordPresenceClient : IAsyncDisposable
 {
+    private const int InitialRetryDelayMilliseconds = 250;
+    private const int MaximumRetryDelayMilliseconds = 8_000;
     private static readonly (ActivitySubscription Flag, string Name)[] SubscriptionNames =
     [
         (ActivitySubscription.Join, "ACTIVITY_JOIN"),
@@ -82,6 +84,25 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         return LockedAsync(token => SetPresenceCoreAsync(activity, token), cancellationToken);
     }
 
+    /// <summary>Waits for the Discord desktop app to become available, retrying transport failures until canceled.</summary>
+    public async Task<DiscordConnection> WaitForConnectionAsync(CancellationToken cancellationToken)
+    {
+        int delay = InitialRetryDelayMilliseconds;
+        while (true)
+        {
+            try
+            {
+                return await ConnectAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+                (error is IOException and not DiscordRpcException or TimeoutException))
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                delay = Math.Min(delay * 2, MaximumRetryDelayMilliseconds);
+            }
+        }
+    }
+
     /// <summary>Atomically updates the last acknowledged activity using a synchronous transformation.</summary>
     public Task UpdatePresenceAsync(Func<DiscordActivity, DiscordActivity> update,
         CancellationToken cancellationToken = default)
@@ -130,11 +151,16 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         LockedAsync(token => RestoreAsync(RequireSession(), token), cancellationToken);
 
     /// <summary>Stops reconnecting and closes the IPC connection, clearing presence when configured.</summary>
-    public Task DisconnectAsync(CancellationToken cancellationToken = default) =>
-        LockedAsync(DisconnectCoreAsync, cancellationToken);
+    public async Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await CancelReconnectAsync().ConfigureAwait(false);
+        await LockedAsync(DisconnectCoreAsync, cancellationToken).ConfigureAwait(false);
+    }
 
     public async ValueTask DisposeAsync()
     {
+        await CancelReconnectAsync().ConfigureAwait(false);
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -202,7 +228,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
             PublishDisconnected(reason);
             if (!_options.AutoReconnect)
                 return;
-            _reconnectDelay = reconnect;
+            Volatile.Write(ref _reconnectDelay, reconnect);
         }
         finally
         {
@@ -211,7 +237,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
 
         try
         {
-            int delay = 250;
+            int delay = InitialRetryDelayMilliseconds;
             while (true)
             {
                 await Task.Delay(delay, reconnect.Token).ConfigureAwait(false);
@@ -225,8 +251,10 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
                         await OpenAsync(reconnect.Token).ConfigureAwait(false);
                         return;
                     }
-                    catch (Exception error) when (!reconnect.IsCancellationRequested)
+                    catch (Exception error)
                     {
+                        if (reconnect.IsCancellationRequested)
+                            return;
                         Publish(new DiscordEvent.ConnectionFailed(error));
                     }
                 }
@@ -234,7 +262,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
                 {
                     _gate.Release();
                 }
-                delay = Math.Min(delay * 2, 8_000);
+                delay = Math.Min(delay * 2, MaximumRetryDelayMilliseconds);
             }
         }
         catch (OperationCanceledException) when (reconnect.IsCancellationRequested)
@@ -244,14 +272,30 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         {
             await _gate.WaitAsync().ConfigureAwait(false);
             if (_reconnectDelay == reconnect)
-                _reconnectDelay = null;
+                Volatile.Write(ref _reconnectDelay, null);
             _gate.Release();
+        }
+    }
+
+    private async Task CancelReconnectAsync()
+    {
+        CancellationTokenSource? reconnect = Volatile.Read(ref _reconnectDelay);
+        if (reconnect is null)
+            return;
+
+        try
+        {
+            await reconnect.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The observer finished between reading and canceling its token source.
         }
     }
 
     private async Task DisconnectCoreAsync(CancellationToken token)
     {
-        _reconnectDelay?.Cancel();
+        await CancelReconnectAsync().ConfigureAwait(false);
         RpcSession? session = _session;
         if (session is null)
             return;

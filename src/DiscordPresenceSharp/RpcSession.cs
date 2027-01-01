@@ -149,9 +149,9 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
         if (json.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Discord IPC messages must be JSON objects.");
 
-        string? command = json.String("cmd");
-        string? kind = json.String("evt");
-        string? nonce = json.String("nonce");
+        string? command = ReadEnvelopeField(json, "cmd");
+        string? kind = ReadEnvelopeField(json, "evt");
+        string? nonce = ReadEnvelopeField(json, "nonce");
         JsonElement data = json.Field("data");
         if (data.ValueKind != JsonValueKind.Undefined)
             data = data.Clone();
@@ -200,6 +200,17 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
             publish(new DiscordEvent.Spectate(spectate));
         else if (kind == "ACTIVITY_JOIN_REQUEST" && ReadUser(data.Field("user")) is { } requester)
             publish(new DiscordEvent.JoinRequest(requester));
+    }
+
+    private static string? ReadEnvelopeField(JsonElement json, string name)
+    {
+        JsonElement value = json.Field(name);
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Null or JsonValueKind.Undefined => null,
+            _ => throw new InvalidDataException($"Discord IPC field '{name}' must be a string or null.")
+        };
     }
 
     private DiscordUser? ReadUser(JsonElement value)

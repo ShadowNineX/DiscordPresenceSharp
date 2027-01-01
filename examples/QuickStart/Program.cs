@@ -27,7 +27,7 @@ try
 catch (OperationCanceledException) when (quitting.IsCancellationRequested)
 {
 }
-catch (Exception error) when (error is IOException or TimeoutException or ArgumentException)
+catch (Exception error) when (error is IOException or InvalidDataException or TimeoutException or ArgumentException)
 {
     Console.Error.WriteLine(error.Message);
     return 1;

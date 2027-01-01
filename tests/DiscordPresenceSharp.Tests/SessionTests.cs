@@ -89,9 +89,12 @@ public sealed class SessionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MalformedPresenceReplyKeepsAcknowledgedState(bool malformedJson)
+    [InlineData("missing data", "SET_ACTIVITY reply")]
+    [InlineData("broken JSON", "malformed IPC JSON")]
+    [InlineData("wrong event type", "field 'evt'")]
+    [InlineData("wrong nonce type", "field 'nonce'")]
+    [InlineData("wrong command type", "field 'cmd'")]
+    public async Task MalformedPresenceReplyKeepsAcknowledgedState(string defect, string detail)
     {
         await using var server = new Fixture();
         await using var client = CreateClient(server);
@@ -103,12 +106,53 @@ public sealed class SessionTests
 
         Task clearing = client.ClearPresenceAsync(server.Token);
         JsonElement command = await server.CommandAsync("SET_ACTIVITY");
-        await server.WriteAsync(1, malformedJson ? "{" :
-            $$"""{"cmd":"SET_ACTIVITY","nonce":{{command.GetProperty("nonce").GetRawText()}}}""");
+        string nonce = command.GetProperty("nonce").GetRawText();
+        string payload = defect switch
+        {
+            "missing data" => $$"""{"cmd":"SET_ACTIVITY","nonce":{{nonce}}}""",
+            "wrong event type" => $$"""{"cmd":"SET_ACTIVITY","nonce":{{nonce}},"evt":["ERROR"],"data":{"code":4000} }""",
+            "wrong nonce type" => """{"cmd":"SET_ACTIVITY","nonce":5,"data":null}""",
+            "wrong command type" => $$"""{"cmd":[],"nonce":{{nonce}},"data":null}""",
+            _ => "{"
+        };
+        await server.WriteAsync(1, payload);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => clearing);
-        Assert.Contains(malformedJson ? "malformed IPC JSON" : "SET_ACTIVITY reply", error.Message);
+        Assert.Contains(detail, error.Message);
         Assert.Same(activity, client.CurrentPresence);
         Assert.False(client.IsConnected);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShutdownCancelsInProgressReconnect(bool dispose)
+    {
+        await using var server = new Fixture();
+        var retrying = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int attempts = 0;
+        await using var client = new DiscordPresenceClient("123456789", new()
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            Transport = async token =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                    return await server.Transport(token);
+                retrying.TrySetResult(token);
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The stalled connection should be canceled.");
+            }
+        });
+        await ConnectAsync(client, server);
+        await server.Stream.DisposeAsync();
+        CancellationToken retryToken = await retrying.Task.WaitAsync(server.Token);
+
+        Task stopping = dispose ? client.DisposeAsync().AsTask() : client.DisconnectAsync(server.Token);
+        await stopping.WaitAsync(TimeSpan.FromSeconds(3), server.Token);
+        Assert.True(retryToken.IsCancellationRequested);
+        Assert.False(client.IsConnected);
+        Assert.Equal(2, attempts);
+        while (client.TryReadEvent(out DiscordEvent? notification))
+            Assert.IsNotType<DiscordEvent.ConnectionFailed>(notification);
     }
 
     [Fact]
@@ -252,6 +296,24 @@ public sealed class SessionTests
         DiscordEvent.Disconnected disconnected = await NextAsync<DiscordEvent.Disconnected>(events);
         Assert.IsType<InvalidDataException>(disconnected.Reason);
         Assert.False(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task WaitForConnectionRetriesAClientThatIsStillStarting()
+    {
+        await using var server = new Fixture();
+        int attempts = 0;
+        await using var client = new DiscordPresenceClient("123456789", new()
+        {
+            Transport = token => Interlocked.Increment(ref attempts) == 1
+                ? ValueTask.FromException<Stream>(new IOException("Desktop is still starting."))
+                : server.Transport(token)
+        });
+        Task<DiscordConnection> waiting = client.WaitForConnectionAsync(server.Token);
+        await server.AcceptAsync();
+        await server.ReadyAsync();
+        Assert.Equal("Pilot", (await waiting).User.DisplayName);
+        Assert.Equal(2, attempts);
     }
 
     [Fact]

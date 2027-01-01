@@ -26,7 +26,7 @@ var activity = DiscordActivity.Create()
 
 await client.SetPresenceAsync(activity);
 await client.UpdatePresenceAsync(current => current.WithState("Testing the build"));
-// Keep the application running while the activity is visible.
+await Task.Delay(TimeSpan.FromSeconds(30));
 await client.ClearPresenceAsync();
 ```
 
@@ -36,7 +36,7 @@ The fluent methods return immutable snapshots. You can also configure display ty
 
 Windows uses named pipes. Linux and macOS use Unix sockets. Automatic discovery checks slots 0 through 9 and common sandbox paths, including Discord Flatpak, Snap, and Vesktop. Set `DiscordIpcOptions.PipeIndex` to pin a slot, `SocketDirectory` to use an explicit Unix socket directory, or `Transport` to supply a fresh full-duplex stream per connection. Custom transports must honor cancellation and unblock reads on disposal. The client contacts the desktop app in the same operating system by default.
 
-`ConnectAsync` returns after READY and throws on an initial connection failure. After a successful connection the client automatically retries unexpected disconnects with bounded backoff and restores acknowledged subscriptions and presence. Calls that need a live connection throw while disconnected. If an in-flight command times out or is canceled after transmission, the connection is reset and only previously acknowledged state is restored. `DisconnectAsync` stops retrying and attempts to clear presence. Reconnecting the same client restores its last acknowledged state. Dispose the client to stop it permanently.
+`ConnectAsync` returns after READY and throws on an initial connection failure. To start alongside Discord, use `WaitForConnectionAsync(cancellationToken)` to retry transient connection failures until Discord becomes available or the token is canceled. After a successful connection the client automatically retries unexpected disconnects with bounded backoff and restores acknowledged subscriptions and presence. Calls that need a live connection throw while disconnected. If an in-flight command times out or is canceled after transmission, the connection is reset and only previously acknowledged state is restored. `DisconnectAsync` stops automatic reconnects and attempts to clear presence. Reconnecting the same client restores its last acknowledged state. Dispose the client to stop it permanently.
 
 Consume `ReadEventsAsync` in one task, or drain `TryReadEvent` on your game thread. The queue retains 128 messages by default and drops the oldest on overflow. `DroppedEvents` counts them. Incoming raw RPC messages and typed notifications share that queue. Treat join secrets in event payloads as sensitive and avoid logging them. Awaited commands surface Discord rejections as `DiscordRpcException` with its code and command. Connection failures and disconnects also appear in the event stream.
 
@@ -63,7 +63,7 @@ Publish party metadata and a join secret for joinable activities. `RegisterLaunc
 
 | What you used before | DiscordPresenceSharp |
 |---|---|
-| Initialize, deinitialize, shutdown-only and dispose | `ConnectAsync`, `DisconnectAsync`, `ClearOnDisconnect`, `await using` |
+| Initialize, deinitialize, shutdown-only and dispose | `ConnectAsync` or `WaitForConnectionAsync`, `DisconnectAsync`, `ClearOnDisconnect`, `await using` |
 | Set, clear, clone or update presence | `SetPresenceAsync`, `ClearPresenceAsync`, immutable fluent edits and atomic `UpdatePresenceAsync` |
 | Set presence or subscriptions before starting | `DiscordIpcOptions.InitialPresence` and `InitialSubscriptions` |
 | Synchronize state, duplicate suppression and automatic reconnect | `SynchronizeAsync`, `SkipIdenticalPresence`, and `AutoReconnect` |

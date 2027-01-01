@@ -82,6 +82,11 @@ dotnet test --solution DiscordPresenceSharp.slnx -c Release
 dotnet pack src/DiscordPresenceSharp -c Release -o artifacts/packages
 ```
 
-To install the local package in an existing project, run `dotnet add package DiscordPresenceSharp --version 0.1.0 --source <absolute-path-to-artifacts/packages>`.
+To install the local package in an existing project, add the reference and restore with the local feed alongside your configured sources.
+
+```sh
+dotnet add package DiscordPresenceSharp --version 0.1.0 --no-restore
+dotnet restore -p:RestoreAdditionalProjectSources="<absolute-path-to-artifacts/packages>"
+```
 
 Based on the protocol and feature surface documented by [Discord RPC](https://docs.discord.com/developers/topics/rpc) and [Lachee's Discord RPC C#](https://github.com/Lachee/discord-rpc-csharp). Porting requires changing API calls to the async API.

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -64,8 +65,8 @@ public sealed record DiscordActivity
         return this with { Start = start, End = end };
     }
 
-    public DiscordActivity WithLargeImage(ActivityAsset? image) => this with { LargeImage = Validate(image) };
-    public DiscordActivity WithSmallImage(ActivityAsset? image) => this with { SmallImage = Validate(image) };
+    public DiscordActivity WithLargeImage(ActivityAsset? image) => this with { LargeImage = Validate(image, nameof(LargeImage)) };
+    public DiscordActivity WithSmallImage(ActivityAsset? image) => this with { SmallImage = Validate(image, nameof(SmallImage)) };
 
     public DiscordActivity WithParty(ActivityParty? party)
     {
@@ -82,9 +83,12 @@ public sealed record DiscordActivity
 
     public DiscordActivity WithSecrets(ActivitySecrets? secrets)
     {
-        Text(secrets?.Join);
-        Text(secrets?.Spectate);
-        Text(secrets?.Match);
+        if (secrets is not null)
+        {
+            Text(secrets.Join);
+            Text(secrets.Spectate);
+            Text(secrets.Match);
+        }
         return this with { Secrets = secrets };
     }
 
@@ -116,30 +120,31 @@ public sealed record DiscordActivity
         Party is null ? null : new(Party.Id, [Party.Size, Party.Capacity], Party.Privacy),
         Secrets, Instance, Buttons.IsEmpty ? null : Buttons);
 
-    private static ActivityAsset? Validate(ActivityAsset? image)
+    private static ActivityAsset? Validate(ActivityAsset? image, string member)
     {
         if (image is null)
             return null;
-        ArgumentException.ThrowIfNullOrWhiteSpace(image.Key);
-        Text(image.Key, 256);
-        Text(image.Text);
-        WebUrl(image.Url);
+        ArgumentException.ThrowIfNullOrWhiteSpace(image.Key, $"{member}.{nameof(image.Key)}");
+        Text(image.Key, 256, $"{member}.{nameof(image.Key)}");
+        Text(image.Text, parameter: $"{member}.{nameof(image.Text)}");
+        WebUrl(image.Url, $"{member}.{nameof(image.Url)}");
         return image;
     }
 
-    private static string? Text(string? value, int limit = 128)
+    private static string? Text(string? value, int limit = 128,
+        [CallerArgumentExpression(nameof(value))] string? parameter = null)
     {
         if (value is not null && Encoding.UTF8.GetByteCount(value) > limit)
-            throw new ArgumentException($"This value must fit in {limit} UTF-8 bytes.", nameof(value));
+            throw new ArgumentException($"This value must fit in {limit} UTF-8 bytes.", parameter);
         return value;
     }
 
-    private static string? WebUrl(string? value)
+    private static string? WebUrl(string? value, [CallerArgumentExpression(nameof(value))] string? parameter = null)
     {
-        Text(value, 512);
+        Text(value, 512, parameter);
         if (value is not null && (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) ||
                                  uri.Scheme is not ("http" or "https") || uri.Host.Length == 0))
-            throw new ArgumentException("Use an absolute HTTP or HTTPS URL.", nameof(value));
+            throw new ArgumentException("Use an absolute HTTP or HTTPS URL.", parameter);
         return value;
     }
 }

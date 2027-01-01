@@ -130,11 +130,40 @@ public sealed class PresenceTests
     }
 
     [Fact]
+    public async Task RejectedShutdownClearReportsOneError()
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        Task publishing = client.SetPresenceAsync(DiscordActivity.Create().WithState("Testing"), server.Token);
+        await server.AckAsync(await server.CommandAsync("SET_ACTIVITY"));
+        await publishing;
+
+        Task closing = client.DisconnectAsync(server.Token);
+        JsonElement clear = await server.CommandAsync("SET_ACTIVITY");
+        string nonce = clear.GetProperty("nonce").GetRawText();
+        await server.WriteAsync(1, $$"""{"cmd":"SET_ACTIVITY","evt":"ERROR","nonce":{{nonce}},"data":{"code":4000,"message":"Rejected clear"} }""");
+        Assert.Equal(2, (await server.ReadAsync()).Opcode);
+        await closing;
+
+        var errors = new List<DiscordRpcException>();
+        while (client.TryReadEvent(out DiscordEvent? notification))
+        {
+            if (notification is DiscordEvent.Error error)
+                errors.Add(error.Exception);
+        }
+        Assert.Equal("Rejected clear", Assert.Single(errors).Message);
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
     public async Task RejectsInvalidPresenceAndSnapshotsButtons()
     {
         var activity = DiscordActivity.Create();
-        Assert.Throws<ArgumentException>(() => activity.WithDetails(new string('é', 65)));
-        Assert.Throws<ArgumentException>(() => activity.WithState("Running", "file:///test"));
+        Assert.Throws<ArgumentException>("details", () => activity.WithDetails(new string('é', 65)));
+        Assert.Throws<ArgumentException>("url", () => activity.WithState("Running", "file:///test"));
+        Assert.Throws<ArgumentException>("secrets.Match", () => activity.WithSecrets(new(Match: new string('é', 65))));
+        Assert.Throws<ArgumentException>("SmallImage.Text", () => activity.WithSmallImage(new("plane", new string('é', 65))));
         Assert.Throws<ArgumentException>(() => activity.WithParty(new("party", 2, 1)));
         Assert.Throws<ArgumentException>(() => activity.WithTimestamps(DateTimeOffset.UnixEpoch.AddSeconds(1), DateTimeOffset.UnixEpoch));
         var button = new ActivityButton("Site", "https://example.com");

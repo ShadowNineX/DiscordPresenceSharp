@@ -22,10 +22,38 @@ try
         .WithState("In the workshop")
         .WithTimestamps(DateTimeOffset.UtcNow), quitting.Token);
     Console.WriteLine($"Presence acknowledged by Discord for {connection.User.DisplayName}. Press Ctrl+C to clear it.");
-    await Task.Delay(Timeout.InfiniteTimeSpan, quitting.Token);
+    bool reconnecting = false;
+    try
+    {
+        await foreach (DiscordEvent notification in client.ReadEventsAsync(quitting.Token))
+        {
+            if (notification is DiscordEvent.Disconnected { Reason: not null })
+                reconnecting = true;
+            if (reconnecting && notification is DiscordEvent.Ready ready)
+            {
+                Console.WriteLine($"Reconnected to Discord as {ready.Connection.User.DisplayName}.");
+                reconnecting = false;
+            }
+            ReportProblem(notification);
+        }
+    }
+    catch (OperationCanceledException) when (quitting.IsCancellationRequested)
+    {
+    }
+
+    await client.DisconnectAsync();
+    bool shutdownFailed = false;
+    while (client.TryReadEvent(out DiscordEvent? notification))
+        shutdownFailed |= ReportProblem(notification, shuttingDown: true);
+    return shutdownFailed ? 1 : 0;
 }
 catch (OperationCanceledException) when (quitting.IsCancellationRequested)
 {
+}
+catch (ArgumentException error) when (error.ParamName == "applicationId")
+{
+    Console.Error.WriteLine("Use the numeric Discord Application ID from the Discord Developer Portal.");
+    return 1;
 }
 catch (Exception error) when (error is IOException or InvalidDataException or TimeoutException or ArgumentException)
 {
@@ -34,3 +62,22 @@ catch (Exception error) when (error is IOException or InvalidDataException or Ti
 }
 
 return 0;
+
+static bool ReportProblem(DiscordEvent? notification, bool shuttingDown = false)
+{
+    string? problem = notification switch
+    {
+        DiscordEvent.Disconnected { Reason: { } reason } => shuttingDown
+            ? $"Discord disconnected during shutdown. {reason.Message}"
+            : $"Discord disconnected. Reconnecting. {reason.Message}",
+        DiscordEvent.ConnectionFailed failed => shuttingDown
+            ? $"Discord connection failed. {failed.Reason.Message}"
+            : $"Discord reconnect failed. Retrying. {failed.Reason.Message}",
+        DiscordEvent.Error error => error.Exception.Message,
+        _ => null
+    };
+    if (problem is null)
+        return false;
+    Console.Error.WriteLine(problem);
+    return true;
+}

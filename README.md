@@ -73,7 +73,7 @@ Publish party metadata and a join secret for joinable activities. `RegisterLaunc
 | Pipe selection, process ID, custom transport and queue size | `PipeIndex`, `ProcessId`, `Transport`, and `EventCapacity` |
 | Launch registration for an executable or Steam title | `RegisterLaunchAsync` with an explicit `DiscordLaunchTarget` |
 
-The default connect and command timeouts are four and five seconds. Reconnect, duplicate suppression, and clear on disconnect are enabled by default. Update callbacks run under the client lock, so keep them synchronous and limit them to transforming the activity.
+`ConnectTimeout` bounds discovery, READY, and state restoration. Its default is four seconds. `CommandTimeout` bounds each request and defaults to five seconds. Both accept positive `TimeSpan` values up to five minutes. Reconnect, duplicate suppression, and clear on disconnect are enabled by default. Update callbacks run under the client lock, so keep them synchronous and limit them to transforming the activity.
 
 ## Build, test and pack
 

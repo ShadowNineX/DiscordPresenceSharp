@@ -307,9 +307,14 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
             if (session.IsOpen)
                 await CloseSessionAsync(session, token).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is IOException or TimeoutException)
+        catch (DiscordRpcException)
         {
-            Publish(new DiscordEvent.Error(error as DiscordRpcException ?? new DiscordRpcException(error.Message)));
+            // A command rejection is already in the event queue. A peer close is reported below.
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or InvalidDataException)
+        {
+            if (!session.Ended.IsCompletedSuccessfully || session.Ended.Result is null)
+                Publish(new DiscordEvent.Error(new DiscordRpcException(error.Message)));
         }
         finally
         {
@@ -482,6 +487,6 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(id, parameter);
         if (!ulong.TryParse(id, out ulong value) || value == 0 || !id.All(char.IsAsciiDigit))
-            throw new ArgumentException("Use a nonzero numeric Discord or Steam ID.", parameter);
+            throw new ArgumentException("Use a nonzero numeric ID.", parameter);
     }
 }

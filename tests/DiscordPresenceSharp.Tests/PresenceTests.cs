@@ -25,7 +25,7 @@ public sealed class PresenceTests
             .WithType(ActivityType.Competing, StatusDisplayType.Details)
             .WithTimestamps(DateTimeOffset.UnixEpoch.AddMilliseconds(10_001), DateTimeOffset.UnixEpoch.AddSeconds(12))
             .WithLargeImage(new("workshop", "The workshop", "https://example.com/workshop"))
-            .WithSmallImage(new("https://example.com/plane.png"))
+            .WithSmallImage(new("https://example.com/plane.png", "Plane", "https://example.com/plane"))
             .WithParty(new("team", 2, 4, PartyPrivacy.Public))
             .WithSecrets(new("join-me", "spectate-me", "match-me"))
             .WithInstance()
@@ -37,6 +37,8 @@ public sealed class PresenceTests
         Assert.Equal(4321, arguments.GetProperty("pid").GetInt32());
         JsonElement payload = arguments.GetProperty("activity");
         Assert.Equal("Pilot", payload.GetProperty("name").GetString());
+        Assert.Equal("In the workshop", payload.GetProperty("details").GetString());
+        Assert.Equal("Building", payload.GetProperty("state").GetString());
         Assert.Equal("https://example.com/details", payload.GetProperty("details_url").GetString());
         Assert.Equal("https://example.com/state", payload.GetProperty("state_url").GetString());
         Assert.Equal(5, payload.GetProperty("type").GetInt32());
@@ -44,7 +46,12 @@ public sealed class PresenceTests
         Assert.Equal(10_001, payload.GetProperty("timestamps").GetProperty("start").GetInt64());
         Assert.Equal(12_000, payload.GetProperty("timestamps").GetProperty("end").GetInt64());
         Assert.Equal("https://example.com/plane.png", payload.GetProperty("assets").GetProperty("small_image").GetString());
+        Assert.Equal("Plane", payload.GetProperty("assets").GetProperty("small_text").GetString());
+        Assert.Equal("https://example.com/plane", payload.GetProperty("assets").GetProperty("small_url").GetString());
+        Assert.Equal("workshop", payload.GetProperty("assets").GetProperty("large_image").GetString());
+        Assert.Equal("The workshop", payload.GetProperty("assets").GetProperty("large_text").GetString());
         Assert.Equal("https://example.com/workshop", payload.GetProperty("assets").GetProperty("large_url").GetString());
+        Assert.Equal("team", payload.GetProperty("party").GetProperty("id").GetString());
         Assert.Equal(2, payload.GetProperty("party").GetProperty("size")[0].GetInt32());
         Assert.Equal(4, payload.GetProperty("party").GetProperty("size")[1].GetInt32());
         Assert.Equal(1, payload.GetProperty("party").GetProperty("privacy").GetInt32());
@@ -53,9 +60,12 @@ public sealed class PresenceTests
         Assert.Equal("match-me", payload.GetProperty("secrets").GetProperty("match").GetString());
         Assert.True(payload.GetProperty("instance").GetBoolean());
         Assert.Equal("Visit", payload.GetProperty("buttons")[0].GetProperty("label").GetString());
+        Assert.Equal("https://example.com", payload.GetProperty("buttons")[0].GetProperty("url").GetString());
         Assert.Null(client.CurrentPresence);
         // A wrong nonce and an unrelated event with the right nonce cannot complete a request.
         await server.WriteAsync(1, """{"cmd":"SET_ACTIVITY","nonce":"stale","data":null}""");
+        await server.WriteAsync(1, $$"""{"cmd":"SET_ACTIVITY","evt":"ACTIVITY_JOIN","nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{"secret":"a"} }""");
+        await server.WriteAsync(1, $$"""{"cmd":"SUBSCRIBE","evt":"ERROR","nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{"code":4000} }""");
         await server.WriteAsync(1, $$"""{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{"secret":"a"} }""");
         await server.WriteAsync(3, "barrier");
         Assert.Equal(4, (await server.ReadAsync()).Opcode);
@@ -83,6 +93,18 @@ public sealed class PresenceTests
         await server.AckAsync(clear);
         await clearing;
         Assert.Null(client.CurrentPresence);
+    }
+
+    [Fact]
+    public void TypeAndDisplayCanBeEditedIndependently()
+    {
+        const StatusDisplayType display = StatusDisplayType.State;
+        const ActivityType type = ActivityType.Watching;
+        var activity = DiscordActivity.Create().WithStatusDisplay(display).WithType(type);
+        Assert.Equal(DiscordActivity.Create().WithType(type).WithStatusDisplay(display), activity);
+        Assert.Equal(display, activity.StatusDisplay);
+        Assert.Null(activity.WithType(type, null).StatusDisplay);
+        Assert.Null(activity.WithStatusDisplay(null).StatusDisplay);
     }
 
     [Fact]
@@ -135,15 +157,16 @@ public sealed class PresenceTests
             CommandTimeout = commandTimeout ?? TimeSpan.FromSeconds(2)
         });
 
-    internal static async Task ConnectAsync(DiscordPresenceClient client, Fixture server, bool fragmented = false)
+    internal static async Task ConnectAsync(DiscordPresenceClient client, Fixture server, bool fragmented = false,
+        string cdnHost = "cdn.discordapp.com")
     {
         Task<DiscordConnection> connecting = client.ConnectAsync(server.Token);
         await server.AcceptAsync();
-        await server.ReadyAsync(fragmented);
+        await server.ReadyAsync(fragmented, cdnHost);
         DiscordConnection connection = await connecting;
         Assert.Equal("Pilot", connection.User.DisplayName);
         Assert.Equal("pilot", connection.User.Username);
-        Assert.Equal("cdn.discordapp.com", connection.Configuration?.CdnHost);
+        Assert.Equal(cdnHost, connection.Configuration?.CdnHost);
         Assert.True(client.IsConnected);
     }
 }

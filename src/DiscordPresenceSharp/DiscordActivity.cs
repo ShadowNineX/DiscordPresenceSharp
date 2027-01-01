@@ -42,7 +42,9 @@ public sealed record DiscordActivity
     public DiscordActivity WithState(string? state, string? url = null) =>
         this with { State = Text(state), StateUrl = WebUrl(url) };
 
-    public DiscordActivity WithType(ActivityType type, StatusDisplayType? display = null)
+    public DiscordActivity WithType(ActivityType type) => WithType(type, StatusDisplay);
+
+    public DiscordActivity WithType(ActivityType type, StatusDisplayType? display)
     {
         if (!Enum.IsDefined(type))
             throw new ArgumentOutOfRangeException(nameof(type));

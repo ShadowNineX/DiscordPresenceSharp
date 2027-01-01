@@ -24,6 +24,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     private byte[]? _lastActivity;
     private bool _hasSentActivity;
     private bool _hasConnected;
+    private bool _disconnectReported;
     private bool _disposed;
     private int _subscriptions;
     private long _droppedEvents;
@@ -61,6 +62,8 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         {
             if (Connection is { } connection)
                 return connection;
+            if (_session is { } previous)
+                PublishDisconnected(await previous.Ended.ConfigureAwait(false));
 
             try
             {
@@ -117,7 +120,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         return LockedAsync(async token =>
         {
             string command = accept ? "SEND_ACTIVITY_JOIN_INVITE" : "CLOSE_ACTIVITY_REQUEST";
-            await RequestAsync(RequireSession(), command, nonce => JsonSerializer.SerializeToUtf8Bytes(
+            await RequestAsync(RequireSession(), command, null, nonce => JsonSerializer.SerializeToUtf8Bytes(
                 new UserCommand(command, nonce, new(userId)), RpcJson.Default.UserCommand), token).ConfigureAwait(false);
         }, cancellationToken);
     }
@@ -165,6 +168,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
                 await RestoreAsync(candidate, timeout.Token).ConfigureAwait(false);
             else
                 await ApplyInitialStateAsync(candidate, timeout.Token).ConfigureAwait(false);
+            _disconnectReported = false;
             Volatile.Write(ref _connection, connection);
             Volatile.Write(ref _session, candidate);
             Publish(new DiscordEvent.Ready(connection));
@@ -195,7 +199,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
             if (_disposed || _session != session)
                 return;
             Volatile.Write(ref _connection, null);
-            Publish(new DiscordEvent.Disconnected(reason));
+            PublishDisconnected(reason);
             if (!_options.AutoReconnect)
                 return;
             _reconnectDelay = reconnect;
@@ -266,7 +270,7 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         finally
         {
             await session.StopAsync().ConfigureAwait(false);
-            Publish(new DiscordEvent.Disconnected(null));
+            PublishDisconnected(await session.Ended.ConfigureAwait(false));
         }
     }
 
@@ -366,17 +370,17 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
     }
 
     private Task<JsonElement> SendCommandAsync(RpcSession session, string command, string? kind, CommandArguments? arguments,
-        CancellationToken token) => RequestAsync(session, command, nonce => JsonSerializer.SerializeToUtf8Bytes(
+        CancellationToken token) => RequestAsync(session, command, kind, nonce => JsonSerializer.SerializeToUtf8Bytes(
             new Command(command, nonce, kind, arguments), RpcJson.Default.Command), token);
 
-    private async Task<JsonElement> RequestAsync(RpcSession session, string command, Func<string, byte[]> encode,
+    private async Task<JsonElement> RequestAsync(RpcSession session, string command, string? kind, Func<string, byte[]> encode,
         CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(_options.CommandTimeout);
         try
         {
-            return await session.RequestAsync(command, encode, timeout.Token).ConfigureAwait(false);
+            return await session.RequestAsync(command, kind, encode, timeout.Token).ConfigureAwait(false);
         }
         catch (CommandRejectedException error)
         {
@@ -414,6 +418,14 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
         }, token);
 
     private void Publish(DiscordEvent notification) => _events.Writer.TryWrite(notification);
+
+    private void PublishDisconnected(Exception? reason)
+    {
+        if (_disconnectReported)
+            return;
+        _disconnectReported = true;
+        Publish(new DiscordEvent.Disconnected(reason));
+    }
 
     internal static void ValidateSubscriptions(ActivitySubscription subscriptions, string parameter)
     {

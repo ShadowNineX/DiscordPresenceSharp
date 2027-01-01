@@ -65,6 +65,30 @@ public sealed class PlatformTests
         Assert.EndsWith("a_hash.webp?size=256", user.GetAvatarUrl(AvatarFormat.Webp, 256).AbsoluteUri, StringComparison.Ordinal);
         Assert.EndsWith("/avatar-decoration-presets/hash.png", user.GetAvatarDecorationUrl()?.AbsoluteUri, StringComparison.Ordinal);
         Assert.EndsWith("/embed/avatars/1.png", (user with { Avatar = null }).GetAvatarUrl().AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal("cdn.discordapp.com", (user with { CdnHost = "https://example.com/other" }).GetAvatarUrl().Host);
         Assert.Throws<ArgumentOutOfRangeException>(() => user.GetAvatarUrl(size: 400));
+    }
+
+    [Theory]
+    [InlineData(nameof(DiscordIpcOptions.PipeIndex), -1)]
+    [InlineData(nameof(DiscordIpcOptions.PipeIndex), 10)]
+    [InlineData(nameof(DiscordIpcOptions.EventCapacity), 0)]
+    [InlineData(nameof(DiscordIpcOptions.ProcessId), 0)]
+    [InlineData(nameof(DiscordIpcOptions.ConnectTimeout), 0)]
+    [InlineData(nameof(DiscordIpcOptions.CommandTimeout), 301)]
+    [InlineData(nameof(DiscordIpcOptions.InitialSubscriptions), 8)]
+    public void InvalidOptionsIdentifyTheProperty(string property, int value)
+    {
+        var defaults = new DiscordIpcOptions();
+        DiscordIpcOptions options = property switch
+        {
+            nameof(DiscordIpcOptions.PipeIndex) => defaults with { PipeIndex = value },
+            nameof(DiscordIpcOptions.EventCapacity) => defaults with { EventCapacity = value },
+            nameof(DiscordIpcOptions.ProcessId) => defaults with { ProcessId = value },
+            nameof(DiscordIpcOptions.ConnectTimeout) => defaults with { ConnectTimeout = TimeSpan.FromSeconds(value) },
+            nameof(DiscordIpcOptions.CommandTimeout) => defaults with { CommandTimeout = TimeSpan.FromSeconds(value) },
+            _ => defaults with { InitialSubscriptions = (ActivitySubscription)value }
+        };
+        Assert.Throws<ArgumentOutOfRangeException>(property, () => new DiscordPresenceClient("123", options));
     }
 }

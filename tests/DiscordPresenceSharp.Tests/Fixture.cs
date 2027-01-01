@@ -53,15 +53,15 @@ internal sealed class Fixture : IAsyncDisposable
         }
     }
 
-    internal async Task ReadyAsync(bool fragmented = false)
+    internal async Task ReadyAsync(bool fragmented = false, string cdnHost = "cdn.discordapp.com")
     {
         (int operation, JsonElement handshake) = await ReadJsonAsync();
         Assert.Equal(0, operation);
         Assert.Equal(1, handshake.GetProperty("v").GetInt32());
         Assert.Equal("123456789", handshake.GetProperty("client_id").GetString());
-        await WriteAsync(1, """
-            {"cmd":"DISPATCH","evt":"READY","data":{"v":1,"config":{"cdn_host":"cdn.discordapp.com"},
-            "user":{"id":"234567890","username":"pilot","global_name":"Pilot","discriminator":"0","avatar":"a_test"}}}
+        await WriteAsync(1, $$$"""
+            {"cmd":"DISPATCH","evt":"READY","data":{"v":1,"config":{"cdn_host":{{{JsonSerializer.Serialize(cdnHost)}}}},
+            "user":{"id":"234567890","username":"pilot","global_name":"Pilot","discriminator":"0","avatar":"a_test"} } }
             """, fragmented);
     }
 
@@ -74,8 +74,11 @@ internal sealed class Fixture : IAsyncDisposable
         return message;
     }
 
-    internal Task AckAsync(JsonElement command, string data = "null") =>
-        WriteAsync(1, $$"""{"cmd":{{command.GetProperty("cmd").GetRawText()}},"nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{{data}}}""");
+    internal Task AckAsync(JsonElement command, string? data = null)
+    {
+        data ??= command.TryGetProperty("evt", out JsonElement kind) ? $$"""{"evt":{{kind.GetRawText()}} }""" : "null";
+        return WriteAsync(1, $$"""{"cmd":{{command.GetProperty("cmd").GetRawText()}},"nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{{data}}}""");
+    }
 
     internal async Task<(int Opcode, JsonElement Payload)> ReadJsonAsync()
     {

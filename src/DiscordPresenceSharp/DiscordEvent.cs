@@ -15,8 +15,10 @@ public sealed record DiscordUser(
     int Flags, int PublicFlags, int PremiumType,
     [property: JsonPropertyName("avatar_decoration_data")] AvatarDecoration? AvatarDecoration)
 {
+    public string? CdnHost { get; init; }
     public string DisplayName => GlobalName ?? Username;
     public bool IsAvatarAnimated => Avatar?.StartsWith("a_", StringComparison.Ordinal) == true;
+    private string AvatarHost => Uri.CheckHostName(CdnHost) == UriHostNameType.Dns ? CdnHost! : "cdn.discordapp.com";
 
     public Uri GetAvatarUrl(AvatarFormat format = AvatarFormat.Automatic, int size = 128)
     {
@@ -24,16 +26,16 @@ public sealed record DiscordUser(
             throw new ArgumentOutOfRangeException(nameof(size), "Avatar size must be a power of two between 16 and 4096.");
         string extension = Extension(format, IsAvatarAnimated);
         if (Avatar is not null)
-            return new Uri($"https://cdn.discordapp.com/avatars/{Uri.EscapeDataString(Id)}/{Uri.EscapeDataString(Avatar)}.{extension}?size={size}");
+            return new Uri($"https://{AvatarHost}/avatars/{Uri.EscapeDataString(Id)}/{Uri.EscapeDataString(Avatar)}.{extension}?size={size}");
         ulong index = uint.TryParse(Discriminator, out uint tag) && tag != 0
             ? tag % 5
             : ulong.TryParse(Id, out ulong id) ? (id >> 22) % 6 : 0;
-        return new Uri($"https://cdn.discordapp.com/embed/avatars/{index}.png");
+        return new Uri($"https://{AvatarHost}/embed/avatars/{index}.png");
     }
 
     public Uri? GetAvatarDecorationUrl(AvatarFormat format = AvatarFormat.Automatic) =>
         AvatarDecoration?.Asset is { Length: > 0 } asset
-            ? new Uri($"https://cdn.discordapp.com/avatar-decoration-presets/{Uri.EscapeDataString(asset)}.{Extension(format, false)}")
+            ? new Uri($"https://{AvatarHost}/avatar-decoration-presets/{Uri.EscapeDataString(asset)}.{Extension(format, false)}")
             : null;
 
     private static string Extension(AvatarFormat format, bool animated) => format switch

@@ -11,7 +11,8 @@ public sealed class SessionTests
     {
         await using var server = new Fixture();
         await using var client = CreateClient(server);
-        await ConnectAsync(client, server);
+        await ConnectAsync(client, server, cdnHost: "assets.example.test");
+        Assert.Equal("assets.example.test", client.Connection!.User.GetAvatarUrl().Host);
         Task subscribing = client.SetSubscriptionsAsync(ActivitySubscription.Join | ActivitySubscription.Spectate |
             ActivitySubscription.JoinRequest, server.Token);
         foreach (string kind in new[] { "ACTIVITY_JOIN", "ACTIVITY_SPECTATE", "ACTIVITY_JOIN_REQUEST" })
@@ -30,6 +31,7 @@ public sealed class SessionTests
         Assert.Equal("spectate", (await NextAsync<DiscordEvent.Spectate>(events)).Secret);
         DiscordUser requester = (await NextAsync<DiscordEvent.JoinRequest>(events)).User;
         Assert.Equal("copilot", requester.Username);
+        Assert.Equal("assets.example.test", requester.GetAvatarUrl().Host);
 
         foreach ((bool accept, string name) in new[] { (true, "SEND_ACTIVITY_JOIN_INVITE"), (false, "CLOSE_ACTIVITY_REQUEST") })
         {
@@ -46,6 +48,107 @@ public sealed class SessionTests
         await server.AckAsync(cancel);
         await unsubscribe;
         Assert.Equal(ActivitySubscription.Join | ActivitySubscription.JoinRequest, client.Subscription);
+    }
+
+    [Fact]
+    public async Task IgnoresAnAcknowledgementOfTheWrongSubscription()
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        Task subscription = client.SubscribeAsync(ActivitySubscription.Join, server.Token);
+        JsonElement command = await server.CommandAsync("SUBSCRIBE");
+        await server.AckAsync(command, """{"evt":"ACTIVITY_SPECTATE"}""");
+        await server.WriteAsync(3, "barrier");
+        Assert.Equal(4, (await server.ReadAsync()).Opcode);
+        Assert.False(subscription.IsCompleted);
+        Assert.Equal(ActivitySubscription.None, client.Subscription);
+        await server.AckAsync(command);
+        await subscription;
+        Assert.Equal(ActivitySubscription.Join, client.Subscription);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmitsOneDisconnectWhenDisposedAfterPeerClose(bool reconnect)
+    {
+        await using var server = new Fixture();
+        await using var client = new DiscordPresenceClient("123456789", new()
+        {
+            Transport = server.Transport,
+            AutoReconnect = reconnect
+        });
+        await ConnectAsync(client, server);
+        await server.Stream.DisposeAsync();
+        await using var events = client.ReadEventsAsync(server.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        await NextAsync<DiscordEvent.Disconnected>(events);
+        await client.DisposeAsync();
+        while (await events.MoveNextAsync())
+            Assert.IsNotType<DiscordEvent.Disconnected>(events.Current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MalformedPresenceReplyKeepsAcknowledgedState(bool malformedJson)
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        var activity = DiscordActivity.Create().WithState("Last good state");
+        Task setting = client.SetPresenceAsync(activity, server.Token);
+        await server.AckAsync(await server.CommandAsync("SET_ACTIVITY"));
+        await setting;
+
+        Task clearing = client.ClearPresenceAsync(server.Token);
+        JsonElement command = await server.CommandAsync("SET_ACTIVITY");
+        await server.WriteAsync(1, malformedJson ? "{" :
+            $$"""{"cmd":"SET_ACTIVITY","nonce":{{command.GetProperty("nonce").GetRawText()}}}""");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => clearing);
+        Assert.Contains(malformedJson ? "malformed IPC JSON" : "SET_ACTIVITY reply", error.Message);
+        Assert.Same(activity, client.CurrentPresence);
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task SynchronizesStateAndSupportsBoundedManualPolling()
+    {
+        await using var server = new Fixture();
+        await using var client = new DiscordPresenceClient("123456789", new()
+        {
+            Transport = server.Transport,
+            ClearOnDisconnect = false,
+            EventCapacity = 2,
+            InitialSubscriptions = ActivitySubscription.Join,
+            InitialPresence = DiscordActivity.Create().WithState("Initial")
+        });
+        Task<DiscordConnection> connecting = client.ConnectAsync(server.Token);
+        await server.AcceptAsync();
+        await server.ReadyAsync();
+        await server.AckAsync(await server.CommandAsync("SUBSCRIBE"));
+        await server.AckAsync(await server.CommandAsync("SET_ACTIVITY"));
+        await connecting;
+        Task sync = client.SynchronizeAsync(server.Token);
+        await server.AckAsync(await server.CommandAsync("SUBSCRIBE"));
+        JsonElement update = await server.CommandAsync("SET_ACTIVITY");
+        Assert.Equal("Initial", update.GetProperty("args").GetProperty("activity").GetProperty("state").GetString());
+        await server.AckAsync(update);
+        await sync;
+
+        while (client.TryReadEvent(out _)) { }
+        long baseline = client.DroppedEvents;
+        for (int i = 0; i < 5; i++)
+            await server.WriteAsync(1, $$"""{"cmd":"DISPATCH","evt":"UNRECOGNIZED","data":{{i}}}""");
+        await server.WriteAsync(3, "barrier");
+        Assert.Equal(4, (await server.ReadAsync()).Opcode);
+        Assert.Equal(baseline + 3, client.DroppedEvents);
+        for (int i = 3; i < 5; i++)
+        {
+            Assert.True(client.TryReadEvent(out DiscordEvent? notification));
+            Assert.Equal(i, Assert.IsType<DiscordEvent.Message>(notification).Data.GetInt32());
+        }
+        Assert.False(client.TryReadEvent(out _));
     }
 
     [Fact]

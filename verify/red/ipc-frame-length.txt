@@ -1,0 +1,24 @@
+FAIL ipc-frame-length: xUnit exited 2
+Seeded defect: length < 0 || length > MaximumPayloadLength -> length > MaximumPayloadLength
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *MalformedFrameTerminatesTheSession
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.MalformedFrameTerminatesTheSession(length: -1) (46ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Assert.IsType() Failure: Value is not the exact type
+  Expected: typeof(System.IO.InvalidDataException)
+  Actual:   typeof(System.OverflowException)
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedFrameTerminatesTheSession(Int32 length) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:252
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedFrameTerminatesTheSession(Int32 length) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:254
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedFrameTerminatesTheSession(Int32 length) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:254
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedFrameTerminatesTheSession(Int32 length) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:254
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+1/x1/?0] (294ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 2
+  failed: 1
+  succeeded: 1
+  skipped: 0
+  duration: 418ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

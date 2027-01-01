@@ -1,0 +1,25 @@
+FAIL ipc-replay: xUnit exited 2
+Seeded defect: await SendActivityAsync(session, CurrentPresence?.ToPayload(), token).ConfigureAwait(false); -> await SendActivityAsync(session, null, token).ConfigureAwait(false);
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *ReconnectRestoresOnlyAcknowledgedState
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.ReconnectRestoresOnlyAcknowledgedState (4s 347ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Xunit.MicrosoftTestingPlatform.XunitException: System.InvalidOperationException : The requested operation requires an element of type 'Object', but the target element has type 'Null'.
+    at System.Text.Json.ThrowHelper.ThrowJsonElementWrongTypeException(JsonTokenType expectedType, JsonTokenType actualType)
+    at System.Text.Json.JsonDocument.TryGetNamedPropertyValue(Int32 index, ReadOnlySpan`1 propertyName, JsonElement& value)
+    at System.Text.Json.JsonElement.GetProperty(String propertyName)
+    at DiscordPresenceSharp.Tests.SessionTests.ReconnectRestoresOnlyAcknowledgedState() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:202
+    at DiscordPresenceSharp.Tests.SessionTests.ReconnectRestoresOnlyAcknowledgedState() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:209
+    at DiscordPresenceSharp.Tests.SessionTests.ReconnectRestoresOnlyAcknowledgedState() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:209
+    at DiscordPresenceSharp.Tests.SessionTests.ReconnectRestoresOnlyAcknowledgedState() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:209
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+0/x1/?0] (4s 596ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 4s 773ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

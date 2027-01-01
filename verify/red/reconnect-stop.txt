@@ -1,0 +1,21 @@
+FAIL reconnect-stop: xUnit exited 2
+Seeded defect: await CancelReconnectAsync().ConfigureAwait(false); -> await Task.CompletedTask.ConfigureAwait(false);
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *ShutdownCancelsInProgressReconnect
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.ShutdownCancelsInProgressReconnect(dispose: True) (10s 260ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Xunit.MicrosoftTestingPlatform.XunitException: System.TimeoutException : The operation has timed out.
+    at DiscordPresenceSharp.Tests.SessionTests.ShutdownCancelsInProgressReconnect(Boolean dispose) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:150
+    at DiscordPresenceSharp.Tests.SessionTests.ShutdownCancelsInProgressReconnect(Boolean dispose) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:155
+    at DiscordPresenceSharp.Tests.SessionTests.ShutdownCancelsInProgressReconnect(Boolean dispose) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:155
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+1/x1/?0] (10s 823ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 2
+  failed: 1
+  succeeded: 1
+  skipped: 0
+  duration: 10s 947ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

@@ -1,0 +1,22 @@
+FAIL ipc-clear: xUnit exited 2
+Seeded defect: [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ActivityPayload? Activity -> ActivityPayload? Activity
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *ClearsOwnedPresenceOnDispose
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.PresenceTests.ClearsOwnedPresenceOnDispose (2s 073ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Xunit.MicrosoftTestingPlatform.XunitException: System.Collections.Generic.KeyNotFoundException : The given key 'activity' was not present in the dictionary.
+    at System.Text.Json.JsonElement.GetProperty(String propertyName)
+    at DiscordPresenceSharp.Tests.PresenceTests.ClearsOwnedPresenceOnDispose() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\PresenceTests.cs:122
+    at DiscordPresenceSharp.Tests.PresenceTests.ClearsOwnedPresenceOnDispose() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\PresenceTests.cs:129
+    at DiscordPresenceSharp.Tests.PresenceTests.ClearsOwnedPresenceOnDispose() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\PresenceTests.cs:129
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+0/x1/?0] (2s 330ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 2s 512ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

@@ -1,0 +1,46 @@
+ts	id	event	commit	hash	note	result
+2027-01-01T09:01:09Z	ipc-ready	add	12132bd	f50d5dae6e8f8ba3	Connection requires READY and can retry a silent handshake.	unchecked
+2027-01-01T09:01:20Z	ipc-ready	run	12132bd	f50d5dae6e8f8ba3	exit 1, 0.1 s	broken
+2027-01-01T09:05:44Z	ipc-ready	amend	62b8ce3	b069cfa68780c84c	was {"property":"Connection requires READY and can retry a silent handshake.","covers":"src/DiscordPresenceSharp/RpcSession.cs,src/DiscordPresenceSharp/DiscordPresenceClient.cs","command":"dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *ReportsUnresponsiveHandshakeAndCanRetry","level":"sampled"} evidence: Update to reviewed implementation and rerun the seeded fixture	unchecked
+2027-01-01T09:05:55Z	ipc-ready	run	62b8ce3	b069cfa68780c84c	exit 0, 10.1 s	holds
+2027-01-01T09:06:05Z	ipc-replay	add	62b8ce3	32e70d45b9cb3a20	Reconnect restores only acknowledged subscriptions and activity.	unchecked
+2027-01-01T09:06:13Z	ipc-replay	run	62b8ce3	32e70d45b9cb3a20	exit 0, 7.1 s	holds
+2027-01-01T09:06:20Z	ipc-frame-length	add	62b8ce3	fe72ad2c37f5f7ed	A malformed or oversized frame is refused before allocating its payload.	unchecked
+2027-01-01T09:06:23Z	ipc-frame-length	run	62b8ce3	fe72ad2c37f5f7ed	exit 0, 1.9 s	holds
+2027-01-01T09:06:25Z	ipc-clear	add	62b8ce3	df21c3cd09131eb6	A cleared presence is sent as an explicit null activity.	unchecked
+2027-01-01T09:06:31Z	ipc-clear	run	62b8ce3	df21c3cd09131eb6	exit 0, 1.9 s	holds
+2027-01-01T09:06:33Z	ipc-correlation	add	62b8ce3	d0b2e2fad667c792	An unrelated nonce or command cannot acknowledge a presence update.	unchecked
+2027-01-01T09:06:41Z	ipc-correlation	run	62b8ce3	d0b2e2fad667c792	exit 0, 3.8 s	holds
+2027-01-01T09:06:45Z	ipc-timeout	add	62b8ce3	35b85c2b6c81ed67	A silent peer times out the pending request and resets the connection.	unchecked
+2027-01-01T09:06:48Z	ipc-timeout	run	62b8ce3	35b85c2b6c81ed67	exit 0, 2.3 s	holds
+2027-01-01T09:06:50Z	avatar-host	add	62b8ce3	706718da5442a87f	Ready and join-request avatars use the validated CDN host from Discord.	unchecked
+2027-01-01T09:06:55Z	avatar-host	run	62b8ce3	706718da5442a87f	exit 0, 3.9 s	holds
+2027-01-01T09:06:59Z	launch-desktop	add	62b8ce3	08a4abb6ebfb7070	The Linux executable launch entry quotes its path and forwards one invocation URI.	unchecked
+2027-01-01T09:07:02Z	launch-desktop	run	62b8ce3	08a4abb6ebfb7070	exit 0, 1.8 s	holds
+2027-01-01T09:10:11Z	waived-examples-quickstart-program-cs	waive	de05e27		Thin example entry point covered by the fresh standalone IPC smoke, with no independent protocol rules	waived
+2027-01-01T09:10:11Z	ipc-envelope	add	de05e27	4d4f7d4977173718	An invalid JSON type in a reply envelope terminates the protocol session.	unchecked
+2027-01-01T09:10:18Z	ipc-envelope	run	de05e27	4d4f7d4977173718	exit 0, 4.4 s	holds
+2027-01-01T09:10:23Z	reconnect-stop	add	de05e27	76d0258c47d02bbd	Shutdown cancels an active reconnect before acquiring the session lock.	unchecked
+2027-01-01T09:10:36Z	reconnect-stop	run	de05e27	76d0258c47d02bbd	exit 0, 2.5 s	holds
+2027-01-01T09:10:39Z	ipc-ready	run	de05e27	3eb334320e162f5b	exit 0, 7.6 s	holds
+2027-01-01T09:10:46Z	ipc-ready	sync	de05e27	3eb334320e162f5b	Reviewed strict reply parsing, cancellable retry shutdown, and startup wait. Re-ran focused checks.	holds
+2027-01-01T09:10:47Z	ipc-replay	run	de05e27	76d0258c47d02bbd	exit 0, 7.2 s	holds
+2027-01-01T09:10:54Z	ipc-replay	sync	de05e27	76d0258c47d02bbd	Reviewed strict reply parsing, cancellable retry shutdown, and startup wait. Re-ran focused checks.	holds
+2027-01-01T09:10:54Z	ipc-correlation	run	de05e27	4d4f7d4977173718	exit 0, 4 s	holds
+2027-01-01T09:10:58Z	ipc-correlation	sync	de05e27	4d4f7d4977173718	Reviewed strict reply parsing, cancellable retry shutdown, and startup wait. Re-ran focused checks.	holds
+2027-01-01T09:10:58Z	ipc-timeout	run	de05e27	c26e4ea89581eb31	exit 0, 2.4 s	holds
+2027-01-01T09:11:01Z	ipc-timeout	sync	de05e27	c26e4ea89581eb31	Reviewed strict reply parsing, cancellable retry shutdown, and startup wait. Re-ran focused checks.	holds
+2027-01-01T09:17:23Z	ipc-ready	run	fb6f8d0	c726c9889fa86c9b	exit 0, 10.5 s	holds
+2027-01-01T09:17:34Z	ipc-ready	sync	fb6f8d0	c726c9889fa86c9b	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:34Z	ipc-replay	run	fb6f8d0	f29f1f7a9f46a9a2	exit 0, 7.2 s	holds
+2027-01-01T09:17:41Z	ipc-replay	sync	fb6f8d0	f29f1f7a9f46a9a2	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:42Z	ipc-clear	run	fb6f8d0	77176613c6b0ac19	exit 0, 2.8 s	holds
+2027-01-01T09:17:45Z	ipc-clear	sync	fb6f8d0	77176613c6b0ac19	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:45Z	ipc-correlation	run	fb6f8d0	193e9da70da96127	exit 0, 4 s	holds
+2027-01-01T09:17:49Z	ipc-correlation	sync	fb6f8d0	193e9da70da96127	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:49Z	ipc-timeout	run	fb6f8d0	36bccfc483ce6e02	exit 0, 2.4 s	holds
+2027-01-01T09:17:52Z	ipc-timeout	sync	fb6f8d0	36bccfc483ce6e02	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:52Z	ipc-envelope	run	fb6f8d0	193e9da70da96127	exit 0, 2 s	holds
+2027-01-01T09:17:54Z	ipc-envelope	sync	fb6f8d0	193e9da70da96127	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds
+2027-01-01T09:17:54Z	reconnect-stop	run	fb6f8d0	f29f1f7a9f46a9a2	exit 0, 2.5 s	holds
+2027-01-01T09:17:57Z	reconnect-stop	sync	fb6f8d0	f29f1f7a9f46a9a2	Reviewed final shutdown reporting, EOF handling and argument validation changes. Reran the named check.	holds

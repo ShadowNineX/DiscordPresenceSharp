@@ -1,0 +1,22 @@
+FAIL ipc-envelope: xUnit exited 2
+Seeded defect: string? kind = ReadEnvelopeField(json, "evt"); -> string? kind = json.String("evt");
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *MalformedPresenceReplyKeepsAcknowledgedState
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.MalformedPresenceReplyKeepsAcknowledgedState(defect: "wrong event type", detail: "field 'evt'") (2s 005ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Assert.Throws() Failure: No exception was thrown
+  Expected: typeof(System.IO.InvalidDataException)
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedPresenceReplyKeepsAcknowledgedState(String defect, String detail) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:119
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedPresenceReplyKeepsAcknowledgedState(String defect, String detail) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:122
+    at DiscordPresenceSharp.Tests.SessionTests.MalformedPresenceReplyKeepsAcknowledgedState(String defect, String detail) in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:122
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+4/x1/?0] (2s 403ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 5
+  failed: 1
+  succeeded: 4
+  skipped: 0
+  duration: 2s 864ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

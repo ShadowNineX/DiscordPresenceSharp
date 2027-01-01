@@ -1,0 +1,23 @@
+FAIL ipc-ready: xUnit exited 2
+Seeded defect: return await _ready.Task.WaitAsync(token).ConfigureAwait(false); -> return new(new DiscordUser("234567890", "pilot", "0", "Pilot", null, false, 0, 0, 0, null), null, 1);
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *ReportsUnresponsiveHandshakeAndCanRetry
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.ReportsUnresponsiveHandshakeAndCanRetry (5s 080ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Assert.Throws() Failure: No exception was thrown
+  Expected: typeof(System.TimeoutException)
+    at DiscordPresenceSharp.Tests.SessionTests.ReportsUnresponsiveHandshakeAndCanRetry() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:271
+    at DiscordPresenceSharp.Tests.SessionTests.ReportsUnresponsiveHandshakeAndCanRetry() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:273
+    at DiscordPresenceSharp.Tests.SessionTests.ReportsUnresponsiveHandshakeAndCanRetry() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:273
+    at DiscordPresenceSharp.Tests.SessionTests.ReportsUnresponsiveHandshakeAndCanRetry() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:273
+    --- End of stack trace from previous location ---
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+0/x1/?0] (5s 344ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 5s 794ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

@@ -1,0 +1,36 @@
+FAIL ipc-timeout: xUnit exited 2
+Seeded defect: throw new TimeoutException($"Discord did not acknowledge {command} in time.", error); -> throw new IOException($"Discord did not acknowledge {command} in time.", error);
+Test: dotnet test --project tests/DiscordPresenceSharp.Tests/DiscordPresenceSharp.Tests.csproj --framework net11.0 -c Release -p:UseSharedCompilation=false -- --filter-method *RequestTimeoutResetsTheSession
+Running tests from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+failed DiscordPresenceSharp.Tests.SessionTests.RequestTimeoutResetsTheSession (570ms)
+  from <scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64)
+  Assert.Throws() Failure: Exception type was not an exact match
+  Expected: typeof(System.TimeoutException)
+  Actual:   typeof(System.IO.IOException)
+  ---- System.IO.IOException : Discord did not acknowledge SET_ACTIVITY in time.
+  -------- System.OperationCanceledException : The operation was canceled.
+    at DiscordPresenceSharp.Tests.SessionTests.RequestTimeoutResetsTheSession() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:220
+    at DiscordPresenceSharp.Tests.SessionTests.RequestTimeoutResetsTheSession() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:221
+    at DiscordPresenceSharp.Tests.SessionTests.RequestTimeoutResetsTheSession() in <mutation-copy>\tests\DiscordPresenceSharp.Tests\SessionTests.cs:221
+    --- End of stack trace from previous location ---
+    ----- Inner Stack Trace -----
+    at DiscordPresenceSharp.DiscordPresenceClient.RequestAsync(RpcSession session, String command, String kind, Func`2 encode, CancellationToken token) in <mutation-copy>\src\DiscordPresenceSharp\DiscordPresenceClient.cs:391
+    at DiscordPresenceSharp.DiscordPresenceClient.SetPresenceCoreAsync(DiscordActivity activity, CancellationToken token) in <mutation-copy>\src\DiscordPresenceSharp\DiscordPresenceClient.cs:310
+    at DiscordPresenceSharp.DiscordPresenceClient.<>c__DisplayClass58_0.<<LockedAsync>b__0>d.MoveNext() in <mutation-copy>\src\DiscordPresenceSharp\DiscordPresenceClient.cs:416
+    --- End of stack trace from previous location ---
+    at DiscordPresenceSharp.DiscordPresenceClient.LockedAsync[T](Func`2 action, CancellationToken token) in <mutation-copy>\src\DiscordPresenceSharp\DiscordPresenceClient.cs:405
+    ----- Inner Stack Trace -----
+    at System.Threading.CancellationToken.ThrowOperationCanceledException()
+    at System.Threading.CancellationToken.ThrowIfCancellationRequested()
+    at DiscordPresenceSharp.RpcSession.RequestAsync(String command, String expectedEvent, Func`2 encode, CancellationToken token) in <mutation-copy>\src\DiscordPresenceSharp\RpcSession.cs:63
+    at DiscordPresenceSharp.DiscordPresenceClient.RequestAsync(RpcSession session, String command, String kind, Func`2 encode, CancellationToken token) in <mutation-copy>\src\DiscordPresenceSharp\DiscordPresenceClient.cs:383
+<scratch>\build\bin\DiscordPresenceSharp.Tests\release_net11.0\DiscordPresenceSharp.Tests.dll (net11.0|x64) failed with 1 error(s) [+0/x1/?0] (814ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 938ms
+Test run completed with non-success exit code: 2. At least one test failed. See: https://aka.ms/testingplatform/exitcodes

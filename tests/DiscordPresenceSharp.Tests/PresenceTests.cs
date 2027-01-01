@@ -144,6 +144,7 @@ public sealed class PresenceTests
         string nonce = clear.GetProperty("nonce").GetRawText();
         await server.WriteAsync(1, $$"""{"cmd":"SET_ACTIVITY","evt":"ERROR","nonce":{{nonce}},"data":{"code":4000,"message":"Rejected clear"} }""");
         Assert.Equal(2, (await server.ReadAsync()).Opcode);
+        await server.Stream.DisposeAsync();
         await closing;
 
         var errors = new List<DiscordRpcException>();
@@ -151,6 +152,8 @@ public sealed class PresenceTests
         {
             if (notification is DiscordEvent.Error error)
                 errors.Add(error.Exception);
+            if (notification is DiscordEvent.Disconnected disconnected)
+                Assert.Null(disconnected.Reason);
         }
         Assert.Equal("Rejected clear", Assert.Single(errors).Message);
         Assert.False(client.IsConnected);

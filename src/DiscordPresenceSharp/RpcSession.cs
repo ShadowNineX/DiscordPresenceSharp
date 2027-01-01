@@ -12,6 +12,7 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
     private readonly SemaphoreSlim _writer = new(1, 1);
     private Pending? _pending;
     private string? _cdnHost;
+    private bool _closing;
     private int _stopping;
 
     internal Task<Exception?> Ended => _ended.Task;
@@ -80,9 +81,12 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
         await _ended.Task.ConfigureAwait(false);
     }
 
-    internal Task CloseAsync(string applicationId, CancellationToken token) =>
-        SendAsync(Opcode.Close, JsonSerializer.SerializeToUtf8Bytes(new Handshake(1, applicationId),
+    internal Task CloseAsync(string applicationId, CancellationToken token)
+    {
+        Volatile.Write(ref _closing, true);
+        return SendAsync(Opcode.Close, JsonSerializer.SerializeToUtf8Bytes(new Handshake(1, applicationId),
             RpcJson.Default.Handshake), token);
+    }
 
     private async Task SendAsync(Opcode opcode, byte[] payload, CancellationToken token)
     {
@@ -126,7 +130,7 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
         }
         catch (Exception error)
         {
-            if (Volatile.Read(ref _stopping) == 0)
+            if (Volatile.Read(ref _stopping) == 0 && !Volatile.Read(ref _closing))
                 reason = error is JsonException ? new InvalidDataException("Discord sent malformed IPC JSON.", error) : error;
         }
         finally

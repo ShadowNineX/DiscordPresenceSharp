@@ -194,6 +194,8 @@ public sealed partial class DiscordPresenceClient : IAsyncDisposable
                 await RestoreAsync(candidate, timeout.Token).ConfigureAwait(false);
             else
                 await ApplyInitialStateAsync(candidate, timeout.Token).ConfigureAwait(false);
+            if (!candidate.IsOpen)
+                throw await candidate.Ended.ConfigureAwait(false) ?? new IOException("Discord IPC closed during connection setup.");
             _disconnectReported = false;
             Volatile.Write(ref _connection, connection);
             Volatile.Write(ref _session, candidate);

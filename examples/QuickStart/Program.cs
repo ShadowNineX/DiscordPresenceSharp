@@ -15,12 +15,12 @@ Console.CancelKeyPress += (_, e) =>
 
 try
 {
-    await using var client = new DiscordPresenceClient(args[0]);
-    DiscordConnection connection = await client.ConnectAsync(quitting.Token);
-    await client.SetPresenceAsync(DiscordActivity.Create()
+    var activity = DiscordActivity.Create()
         .WithDetails("Building a new project")
         .WithState("In the workshop")
-        .WithTimestamps(DateTimeOffset.UtcNow), quitting.Token);
+        .WithTimestamps(DateTimeOffset.UtcNow);
+    await using var client = new DiscordPresenceClient(args[0], new() { InitialPresence = activity });
+    DiscordConnection connection = await client.ConnectAsync(quitting.Token);
     Console.WriteLine($"Presence acknowledged by Discord for {connection.User.DisplayName}. Press Ctrl+C to clear it.");
     bool reconnecting = false;
     try
@@ -58,6 +58,7 @@ catch (ArgumentException error) when (error.ParamName == "applicationId")
 catch (Exception error) when (error is IOException or InvalidDataException or TimeoutException or ArgumentException)
 {
     Console.Error.WriteLine(error.Message);
+    Console.Error.WriteLine("Check that the Discord desktop app is open and try again.");
     return 1;
 }
 

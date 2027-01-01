@@ -299,6 +299,24 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public async Task InitialPresenceIsUnchangedWhenPeerClosesBeforeAcknowledgingIt()
+    {
+        await using var server = new Fixture();
+        await using var client = new DiscordPresenceClient("123456789", new()
+        {
+            Transport = server.Transport,
+            InitialPresence = DiscordActivity.Create().WithState("Starting")
+        });
+        Task<DiscordConnection> connecting = client.ConnectAsync(server.Token);
+        await server.AcceptAsync();
+        await server.ReadyAsync();
+        await server.Stream.DisposeAsync();
+        await Assert.ThrowsAnyAsync<IOException>(() => connecting);
+        Assert.Null(client.CurrentPresence);
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
     public async Task WaitForConnectionRetriesAClientThatIsStillStarting()
     {
         await using var server = new Fixture();

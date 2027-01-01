@@ -27,10 +27,13 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
                 RpcJson.Default.Handshake), token).ConfigureAwait(false);
             return await _ready.Task.WaitAsync(token).ConfigureAwait(false);
         }
-        catch
+        catch (Exception error)
         {
             await StopAsync().ConfigureAwait(false);
             _ = _ready.Task.Exception;
+            token.ThrowIfCancellationRequested();
+            if (error is ObjectDisposedException)
+                throw await Ended.ConfigureAwait(false) ?? new IOException("Discord IPC closed during the handshake.", error);
             throw;
         }
     }
@@ -57,11 +60,13 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
                 throw await Ended.ConfigureAwait(false) ?? new IOException("The Discord IPC connection closed.");
             reply = await pending.Completion.Task.ConfigureAwait(false);
         }
-        catch
+        catch (Exception error)
         {
             // A partial write or an unacknowledged mutation makes this session unsafe to reuse.
             await StopAsync().ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            if (error is ObjectDisposedException)
+                throw await Ended.ConfigureAwait(false) ?? new IOException("Discord IPC closed during the request.", error);
             throw;
         }
         finally

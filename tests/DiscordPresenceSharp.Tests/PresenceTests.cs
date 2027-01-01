@@ -119,6 +119,38 @@ public sealed class PresenceTests
     }
 
     [Fact]
+    public void ActivityDetailsToleratesMalformedOptionalFields()
+    {
+        using JsonDocument document = JsonDocument.Parse("""
+            {
+                "name": "Pilot",
+                "type": "5",
+                "created_at": 9223372036854775808,
+                "timestamps": {"start": false, "end": 12000},
+                "assets": {"large_image": ["unexpected"], "small_image": "icon"},
+                "party": {"id": "team", "size": ["2", 4], "privacy": 1},
+                "secrets": ["unexpected"],
+                "flags": 15,
+                "buttons": [null, 8, "Visit", {"label": "Map", "url": 42}, {"label": false}],
+                "unknown": {"nested": ["ignored"]}
+            }
+            """);
+
+        DiscordActivityDetails details = Assert.IsType<DiscordActivityDetails>(DiscordActivityDetails.Read(document.RootElement));
+        Assert.Equal("Pilot", details.Name);
+        Assert.Null(details.Type);
+        Assert.Null(details.CreatedAtUnixMilliseconds);
+        Assert.Null(details.StartTimestamp);
+        Assert.Equal(12000L, details.EndTimestamp);
+        Assert.Null(details.Assets?.LargeImage);
+        Assert.Equal("icon", details.Assets?.SmallImage);
+        Assert.Equal(new DiscordActivityParty("team", null, 4, PartyPrivacy.Public), details.Party);
+        Assert.Null(details.Secrets);
+        Assert.Equal(15, details.Flags);
+        Assert.Equal([new("Visit", null), new("Map", null)], details.Buttons);
+    }
+
+    [Fact]
     public async Task PublishesInviteCoverAsTheOnlyAsset()
     {
         await using var server = new Fixture();

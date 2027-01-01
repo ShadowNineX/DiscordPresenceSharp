@@ -160,12 +160,32 @@ public sealed record DiscordActivity
 }
 
 internal sealed record ActivityPayload(
-    string? Name, string? Details, string? DetailsUrl, string? State, string? StateUrl, ActivityType Type,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("details")] string? Details,
+    [property: JsonPropertyName("details_url")] string? DetailsUrl,
+    [property: JsonPropertyName("state")] string? State,
+    [property: JsonPropertyName("state_url")] string? StateUrl,
+    [property: JsonPropertyName("type")] ActivityType Type,
     [property: JsonPropertyName("status_display_type")] StatusDisplayType? StatusDisplay,
-    TimestampPayload? Timestamps, AssetsPayload? Assets, PartyPayload? Party, ActivitySecrets? Secrets,
-    bool? Instance, ImmutableArray<ActivityButton>? Buttons);
+    [property: JsonPropertyName("timestamps")] TimestampPayload? Timestamps,
+    [property: JsonPropertyName("assets")] AssetsPayload? Assets,
+    [property: JsonPropertyName("party")] PartyPayload? Party,
+    [property: JsonPropertyName("secrets")] ActivitySecrets? Secrets,
+    [property: JsonPropertyName("instance")] bool? Instance,
+    [property: JsonPropertyName("buttons")] ImmutableArray<ActivityButton>? Buttons);
 
-internal sealed record TimestampPayload(long? Start, long? End);
-internal sealed record AssetsPayload(string? LargeImage, string? LargeText, string? LargeUrl, string? SmallImage,
-    string? SmallText, string? SmallUrl, string? InviteCoverImage);
-internal sealed record PartyPayload(string Id, int[] Size, PartyPrivacy Privacy);
+internal sealed record TimestampPayload(
+    [property: JsonPropertyName("start")] long? Start,
+    [property: JsonPropertyName("end")] long? End);
+internal sealed record AssetsPayload(
+    [property: JsonPropertyName("large_image")] string? LargeImage,
+    [property: JsonPropertyName("large_text")] string? LargeText,
+    [property: JsonPropertyName("large_url")] string? LargeUrl,
+    [property: JsonPropertyName("small_image")] string? SmallImage,
+    [property: JsonPropertyName("small_text")] string? SmallText,
+    [property: JsonPropertyName("small_url")] string? SmallUrl,
+    [property: JsonPropertyName("invite_cover_image")] string? InviteCoverImage);
+internal sealed record PartyPayload(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("size")] int[] Size,
+    [property: JsonPropertyName("privacy")] PartyPrivacy Privacy);

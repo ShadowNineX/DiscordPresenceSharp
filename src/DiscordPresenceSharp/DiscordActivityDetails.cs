@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DiscordPresenceSharp;
 
@@ -37,70 +38,100 @@ public sealed record DiscordActivityDetails
 
     internal static DiscordActivityDetails? Read(JsonElement data)
     {
-        if (data.ValueKind != JsonValueKind.Object)
+        if (RpcJson.ReadObject(data, RpcJson.Default.ReceivedActivity) is not { } activity)
             return null;
 
-        JsonElement assets = data.Field("assets");
-        JsonElement party = data.Field("party");
-        JsonElement size = party.Field("size");
-        JsonElement secrets = data.Field("secrets");
-        JsonElement timestamps = data.Field("timestamps");
-        bool hasPartySize = size.ValueKind == JsonValueKind.Array && size.GetArrayLength() == 2;
         return new()
         {
-            Id = data.String("id"),
-            ApplicationId = data.String("application_id"),
-            Name = data.String("name"),
-            Type = (ActivityType?)data.Number("type"),
-            StatusDisplay = (StatusDisplayType?)data.Number("status_display_type"),
-            Details = data.String("details"),
-            DetailsUrl = data.String("details_url"),
-            State = data.String("state"),
-            StateUrl = data.String("state_url"),
-            CreatedAtUnixMilliseconds = ReadLong(data.Field("created_at")),
-            StartTimestamp = ReadLong(timestamps.Field("start")),
-            EndTimestamp = ReadLong(timestamps.Field("end")),
-            Instance = data.Field("instance").ValueKind switch
-            {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                _ => null
-            },
-            Flags = data.Number("flags"),
-            Assets = assets.ValueKind == JsonValueKind.Object
-                ? new(assets.String("large_image"), assets.String("large_text"), assets.String("large_url"),
-                    assets.String("small_image"), assets.String("small_text"), assets.String("small_url"),
-                    assets.String("invite_cover_image"))
+            Id = activity.Id,
+            ApplicationId = activity.ApplicationId,
+            Name = activity.Name,
+            Type = (ActivityType?)activity.Type,
+            StatusDisplay = (StatusDisplayType?)activity.StatusDisplay,
+            Details = activity.Details,
+            DetailsUrl = activity.DetailsUrl,
+            State = activity.State,
+            StateUrl = activity.StateUrl,
+            CreatedAtUnixMilliseconds = activity.CreatedAt,
+            StartTimestamp = activity.Timestamps?.Start,
+            EndTimestamp = activity.Timestamps?.End,
+            Instance = activity.Instance,
+            Flags = activity.Flags,
+            Assets = activity.Assets is { } assets
+                ? new(assets.LargeImage, assets.LargeText, assets.LargeUrl, assets.SmallImage, assets.SmallText,
+                    assets.SmallUrl, assets.InviteCoverImage)
                 : null,
-            Party = party.ValueKind == JsonValueKind.Object
-                ? new(party.String("id"), hasPartySize ? ReadInt(size[0]) : null, hasPartySize ? ReadInt(size[1]) : null,
-                    (PartyPrivacy?)party.Number("privacy"))
+            Party = activity.Party is { } party
+                ? new(party.Id, party.Size is [var size, _] ? ReadInt(size) : null,
+                    party.Size is [_, var capacity] ? ReadInt(capacity) : null, (PartyPrivacy?)party.Privacy)
                 : null,
-            Secrets = secrets.ValueKind == JsonValueKind.Object
-                ? new(secrets.String("join"), secrets.String("spectate"), secrets.String("match"))
-                : null,
-            Buttons = ReadButtons(data.Field("buttons"))
+            Secrets = activity.Secrets is { } secrets ? new(secrets.Join, secrets.Spectate, secrets.Match) : null,
+            Buttons = ReadButtons(activity.Buttons)
         };
     }
-
-    private static long? ReadLong(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
 
     private static int? ReadInt(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
 
-    private static ImmutableArray<DiscordActivityButton> ReadButtons(JsonElement buttons)
+    private static ImmutableArray<DiscordActivityButton> ReadButtons(JsonElement[]? buttons)
     {
-        if (buttons.ValueKind != JsonValueKind.Array)
+        if (buttons is null)
             return [];
 
         var result = ImmutableArray.CreateBuilder<DiscordActivityButton>();
-        foreach (JsonElement button in buttons.EnumerateArray())
+        foreach (JsonElement button in buttons)
         {
-            string? label = button.ValueKind == JsonValueKind.String ? button.GetString() : button.String("label");
-            if (label is not null)
-                result.Add(new(label, button.String("url")));
+            if (button.ValueKind == JsonValueKind.String)
+                result.Add(new(button.GetString()!, null));
+            else if (RpcJson.ReadObject(button, RpcJson.Default.ReceivedButton) is { Label: { } label } action)
+                result.Add(new(label, action.Url));
         }
         return result.ToImmutable();
     }
 }
+
+internal sealed record ReceivedActivity(
+    [property: JsonPropertyName("id"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Id,
+    [property: JsonPropertyName("application_id"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? ApplicationId,
+    [property: JsonPropertyName("name"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Name,
+    [property: JsonPropertyName("type"), JsonConverter(typeof(OptionalJsonConverter<int?>))] int? Type,
+    [property: JsonPropertyName("status_display_type"), JsonConverter(typeof(OptionalJsonConverter<int?>))] int? StatusDisplay,
+    [property: JsonPropertyName("details"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Details,
+    [property: JsonPropertyName("details_url"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? DetailsUrl,
+    [property: JsonPropertyName("state"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? State,
+    [property: JsonPropertyName("state_url"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? StateUrl,
+    [property: JsonPropertyName("created_at"), JsonConverter(typeof(OptionalJsonConverter<long?>))] long? CreatedAt,
+    [property: JsonPropertyName("timestamps"), JsonConverter(typeof(OptionalJsonConverter<ReceivedTimestamps>))] ReceivedTimestamps? Timestamps,
+    [property: JsonPropertyName("assets"), JsonConverter(typeof(OptionalJsonConverter<ReceivedAssets>))] ReceivedAssets? Assets,
+    [property: JsonPropertyName("party"), JsonConverter(typeof(OptionalJsonConverter<ReceivedParty>))] ReceivedParty? Party,
+    [property: JsonPropertyName("secrets"), JsonConverter(typeof(OptionalJsonConverter<ReceivedSecrets>))] ReceivedSecrets? Secrets,
+    [property: JsonPropertyName("instance"), JsonConverter(typeof(OptionalJsonConverter<bool?>))] bool? Instance,
+    [property: JsonPropertyName("flags"), JsonConverter(typeof(OptionalJsonConverter<int?>))] int? Flags,
+    [property: JsonPropertyName("buttons"), JsonConverter(typeof(OptionalJsonConverter<JsonElement[]>))] JsonElement[]? Buttons);
+
+internal sealed record ReceivedTimestamps(
+    [property: JsonPropertyName("start"), JsonConverter(typeof(OptionalJsonConverter<long?>))] long? Start,
+    [property: JsonPropertyName("end"), JsonConverter(typeof(OptionalJsonConverter<long?>))] long? End);
+
+internal sealed record ReceivedAssets(
+    [property: JsonPropertyName("large_image"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? LargeImage,
+    [property: JsonPropertyName("large_text"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? LargeText,
+    [property: JsonPropertyName("large_url"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? LargeUrl,
+    [property: JsonPropertyName("small_image"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? SmallImage,
+    [property: JsonPropertyName("small_text"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? SmallText,
+    [property: JsonPropertyName("small_url"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? SmallUrl,
+    [property: JsonPropertyName("invite_cover_image"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? InviteCoverImage);
+
+internal sealed record ReceivedParty(
+    [property: JsonPropertyName("id"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Id,
+    [property: JsonPropertyName("size"), JsonConverter(typeof(OptionalJsonConverter<JsonElement[]>))] JsonElement[]? Size,
+    [property: JsonPropertyName("privacy"), JsonConverter(typeof(OptionalJsonConverter<int?>))] int? Privacy);
+
+internal sealed record ReceivedSecrets(
+    [property: JsonPropertyName("join"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Join,
+    [property: JsonPropertyName("spectate"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Spectate,
+    [property: JsonPropertyName("match"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Match);
+
+internal sealed record ReceivedButton(
+    [property: JsonPropertyName("label"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Label,
+    [property: JsonPropertyName("url"), JsonConverter(typeof(OptionalJsonConverter<string>))] string? Url);

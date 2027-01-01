@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>DiscordPresenceSharp</PackageId>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Description>Async Discord Rich Presence over local IPC for .NET 10 and .NET 11.</Description>
     <PackageTags>discord;rich-presence;rpc;ipc</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

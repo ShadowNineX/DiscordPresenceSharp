@@ -125,7 +125,7 @@ The [publish workflow](.github/workflows/publish.yml) builds and attests the NuG
 Verify the package from the workflow artifact with the GitHub CLI.
 
 ```sh
-gh attestation verify DiscordPresenceSharp.0.2.1.nupkg --repo ShadowNineX/DiscordPresenceSharp
+gh attestation verify DiscordPresenceSharp.0.2.2.nupkg --repo ShadowNineX/DiscordPresenceSharp
 ```
 
-NuGet.org adds a repository signature to its copy of the package. Verify that signature with `dotnet nuget verify --all DiscordPresenceSharp.0.2.1.nupkg` on the registry download.
+NuGet.org adds a repository signature to its copy of the package. Verify that signature with `dotnet nuget verify --all DiscordPresenceSharp.0.2.2.nupkg` on the registry download.

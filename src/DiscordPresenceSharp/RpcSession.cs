@@ -155,15 +155,18 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
 
     private void HandleMessage(JsonElement json)
     {
-        if (json.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException("Discord IPC messages must be JSON objects.");
+        RpcMessage message;
+        try
+        {
+            message = RpcJson.ReadObject(json, RpcJson.Default.RpcMessage)
+                ?? throw new InvalidDataException("Discord IPC messages must be JSON objects.");
+        }
+        catch (JsonException error) when (error.Path is "$.cmd" or "$.evt" or "$.nonce")
+        {
+            throw new InvalidDataException($"Discord IPC field '{error.Path[2..]}' must be a string or null.", error);
+        }
 
-        string? command = ReadEnvelopeField(json, "cmd");
-        string? kind = ReadEnvelopeField(json, "evt");
-        string? nonce = ReadEnvelopeField(json, "nonce");
-        JsonElement data = json.Field("data");
-        if (data.ValueKind != JsonValueKind.Undefined)
-            data = data.Clone();
+        (string? command, string? kind, string? nonce, JsonElement data) = message;
         publish(new DiscordEvent.Message(command, kind, nonce, data));
 
         Pending? pending = Volatile.Read(ref _pending);
@@ -182,7 +185,8 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
 
         if (pending is not null && (kind is null || kind == pending.Event))
         {
-            if (pending.Event is { } expected && data.String("evt") != expected)
+            if (pending.Event is { } expected &&
+                RpcJson.ReadObject(data, RpcJson.Default.RpcSubscriptionReply)?.Event != expected)
                 return;
             if (command == "SET_ACTIVITY" && data.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object))
                 throw new InvalidDataException("Discord SET_ACTIVITY reply must contain an activity object or null in data.");
@@ -195,47 +199,38 @@ internal sealed class RpcSession(Stream stream, Action<DiscordEvent> publish)
 
         if (kind == "READY" && !_ready.Task.IsCompleted)
         {
-            JsonElement configuration = data.Field("config");
-            DiscordConfiguration? config = configuration.ValueKind == JsonValueKind.Object
-                ? configuration.Deserialize(RpcJson.Default.DiscordConfiguration) : null;
+            RpcReadyPayload? ready = RpcJson.ReadObject(data, RpcJson.Default.RpcReadyPayload);
+            DiscordConfiguration? config = RpcJson.ReadObject(ready?.Configuration ?? default, RpcJson.Default.DiscordConfiguration);
             _cdnHost = config?.CdnHost;
-            DiscordUser user = ReadUser(data.Field("user"))
+            DiscordUser user = ReadUser(ready?.User ?? default)
                 ?? throw new InvalidDataException("Discord READY did not include a valid user.");
-            _ready.TrySetResult(new(user, config, data.Number("v") ?? 1));
+            _ready.TrySetResult(new(user, config, ready?.Version ?? 1));
         }
-        else if (kind == "ACTIVITY_JOIN" && data.String("secret") is { } join)
+        else if (kind == "ACTIVITY_JOIN" && RpcJson.ReadObject(data, RpcJson.Default.RpcSecretEvent)?.Secret is { } join)
             publish(new DiscordEvent.Join(join));
-        else if (kind == "ACTIVITY_SPECTATE" && data.String("secret") is { } spectate)
+        else if (kind == "ACTIVITY_SPECTATE" && RpcJson.ReadObject(data, RpcJson.Default.RpcSecretEvent)?.Secret is { } spectate)
             publish(new DiscordEvent.Spectate(spectate));
-        else if (kind == "ACTIVITY_JOIN_REQUEST" && ReadUser(data.Field("user")) is { } requester)
+        else if (kind == "ACTIVITY_JOIN_REQUEST" && RpcJson.ReadObject(data, RpcJson.Default.RpcJoinRequest) is { } request &&
+                 ReadUser(request.User) is { } requester)
             publish(new DiscordEvent.JoinRequest(requester));
-        else if (kind == "ACTIVITY_INVITE" && data.Number("type") is { } type &&
-                 ReadUser(data.Field("user")) is { } inviter && DiscordActivityDetails.Read(data.Field("activity")) is { } activity &&
-                 data.String("channel_id") is { } channelId && data.String("message_id") is { } messageId)
+        else if (kind == "ACTIVITY_INVITE" && RpcJson.ReadObject(data, RpcJson.Default.RpcInvite) is { Type: { } type } invite &&
+                 ReadUser(invite.User) is { } inviter && DiscordActivityDetails.Read(invite.Activity) is { } activity &&
+                 invite.ChannelId is { } channelId && invite.MessageId is { } messageId)
             publish(new DiscordEvent.ActivityInvite(type, inviter, activity, channelId, messageId));
-    }
-
-    private static string? ReadEnvelopeField(JsonElement json, string name)
-    {
-        JsonElement value = json.Field(name);
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Null or JsonValueKind.Undefined => null,
-            _ => throw new InvalidDataException($"Discord IPC field '{name}' must be a string or null.")
-        };
     }
 
     private DiscordUser? ReadUser(JsonElement value)
     {
-        if (value.String("id") is null || value.String("username") is null)
+        if (RpcJson.ReadObject(value, RpcJson.Default.RpcUserIdentity) is not { Id: not null, Username: not null })
             return null;
         return value.Deserialize(RpcJson.Default.DiscordUser) is { } user ? user with { CdnHost = _cdnHost } : null;
     }
 
-    private static DiscordRpcException ReadError(JsonElement data, string? command) =>
-        new(data.String("message") ?? data.String("reason") ?? "Discord closed or rejected the RPC operation.",
-            data.Number("code"), command);
+    private static DiscordRpcException ReadError(JsonElement data, string? command)
+    {
+        RpcErrorPayload? error = RpcJson.ReadObject(data, RpcJson.Default.RpcErrorPayload);
+        return new(error?.Message ?? error?.Reason ?? "Discord closed or rejected the RPC operation.", error?.Code, command);
+    }
 }
 
 internal sealed class CommandRejectedException(DiscordRpcException error) : Exception(error.Message, error)

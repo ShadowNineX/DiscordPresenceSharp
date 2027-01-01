@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace DiscordPresenceSharp;
 
@@ -39,37 +40,43 @@ internal readonly record struct RpcFrame(Opcode Opcode, byte[] Payload)
     }
 }
 
-internal sealed record Handshake([property: JsonPropertyName("v")] int Version, string ClientId);
-internal sealed record Command(string Cmd, string Nonce, string? Evt, CommandArguments? Args);
+internal sealed record Handshake(
+    [property: JsonPropertyName("v")] int Version,
+    [property: JsonPropertyName("client_id")] string ClientId);
+internal sealed record Command(
+    [property: JsonPropertyName("cmd")] string Cmd,
+    [property: JsonPropertyName("nonce")] string Nonce,
+    [property: JsonPropertyName("evt")] string? Evt,
+    [property: JsonPropertyName("args")] CommandArguments? Args);
 internal sealed record CommandArguments(
-    int? Pid = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ActivityPayload? Activity = null);
-internal sealed record UserCommand(string Cmd, string Nonce, UserArguments Args);
-internal sealed record UserArguments(string UserId);
+    [property: JsonPropertyName("pid")] int? Pid = null,
+    [property: JsonPropertyName("activity"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] ActivityPayload? Activity = null);
+internal sealed record UserCommand(
+    [property: JsonPropertyName("cmd")] string Cmd,
+    [property: JsonPropertyName("nonce")] string Nonce,
+    [property: JsonPropertyName("args")] UserArguments Args);
+internal sealed record UserArguments([property: JsonPropertyName("user_id")] string UserId);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    RespectRequiredConstructorParameters = false)]
 [JsonSerializable(typeof(Handshake))]
 [JsonSerializable(typeof(Command))]
 [JsonSerializable(typeof(UserCommand))]
 [JsonSerializable(typeof(DiscordUser))]
 [JsonSerializable(typeof(DiscordConfiguration))]
-internal sealed partial class RpcJson : JsonSerializerContext;
-
-internal static class JsonFields
+[JsonSerializable(typeof(RpcMessage))]
+[JsonSerializable(typeof(RpcErrorPayload))]
+[JsonSerializable(typeof(RpcSubscriptionReply))]
+[JsonSerializable(typeof(RpcReadyPayload))]
+[JsonSerializable(typeof(RpcUserIdentity))]
+[JsonSerializable(typeof(RpcSecretEvent))]
+[JsonSerializable(typeof(RpcJoinRequest))]
+[JsonSerializable(typeof(RpcInvite))]
+[JsonSerializable(typeof(ReceivedActivity))]
+[JsonSerializable(typeof(ReceivedButton))]
+internal sealed partial class RpcJson : JsonSerializerContext
 {
-    internal static JsonElement Field(this JsonElement json, string name) =>
-        json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out JsonElement value) ? value : default;
-
-    internal static string? String(this JsonElement json, string name)
-    {
-        JsonElement value = json.Field(name);
-        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-    }
-
-    internal static int? Number(this JsonElement json, string name)
-    {
-        JsonElement value = json.Field(name);
-        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
-    }
+    internal static T? ReadObject<T>(JsonElement value, JsonTypeInfo<T> type) where T : class =>
+        value.ValueKind == JsonValueKind.Object ? value.Deserialize(type) : null;
 }

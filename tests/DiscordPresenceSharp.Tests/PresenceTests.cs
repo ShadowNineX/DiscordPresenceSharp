@@ -1,0 +1,149 @@
+using System.Text.Json;
+
+namespace DiscordPresenceSharp.Tests;
+
+public sealed class PresenceTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishesUpdatesAndClearsThroughRealIpc(bool useUnixSocket)
+    {
+        await using var server = new Fixture(useUnixSocket);
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server, fragmented: true);
+
+        await server.WriteAsync(3, "ping-data");
+        (int opcode, byte[] pong) = await server.ReadAsync();
+        Assert.Equal(4, opcode);
+        Assert.Equal("ping-data"u8.ToArray(), pong);
+
+        var activity = DiscordActivity.Create()
+            .WithName("Pilot")
+            .WithDetails("In the workshop", "https://example.com/details")
+            .WithState("Building", "https://example.com/state")
+            .WithType(ActivityType.Competing, StatusDisplayType.Details)
+            .WithTimestamps(DateTimeOffset.UnixEpoch.AddMilliseconds(10_001), DateTimeOffset.UnixEpoch.AddSeconds(12))
+            .WithLargeImage(new("workshop", "The workshop", "https://example.com/workshop"))
+            .WithSmallImage(new("https://example.com/plane.png"))
+            .WithParty(new("team", 2, 4, PartyPrivacy.Public))
+            .WithSecrets(new("join-me", "spectate-me", "match-me"))
+            .WithInstance()
+            .WithButtons(new ActivityButton("Visit", "https://example.com"));
+
+        Task publish = client.SetPresenceAsync(activity, server.Token);
+        JsonElement command = await server.CommandAsync("SET_ACTIVITY");
+        JsonElement arguments = command.GetProperty("args");
+        Assert.Equal(4321, arguments.GetProperty("pid").GetInt32());
+        JsonElement payload = arguments.GetProperty("activity");
+        Assert.Equal("Pilot", payload.GetProperty("name").GetString());
+        Assert.Equal("https://example.com/details", payload.GetProperty("details_url").GetString());
+        Assert.Equal("https://example.com/state", payload.GetProperty("state_url").GetString());
+        Assert.Equal(5, payload.GetProperty("type").GetInt32());
+        Assert.Equal(2, payload.GetProperty("status_display_type").GetInt32());
+        Assert.Equal(10_001, payload.GetProperty("timestamps").GetProperty("start").GetInt64());
+        Assert.Equal(12_000, payload.GetProperty("timestamps").GetProperty("end").GetInt64());
+        Assert.Equal("https://example.com/plane.png", payload.GetProperty("assets").GetProperty("small_image").GetString());
+        Assert.Equal("https://example.com/workshop", payload.GetProperty("assets").GetProperty("large_url").GetString());
+        Assert.Equal(2, payload.GetProperty("party").GetProperty("size")[0].GetInt32());
+        Assert.Equal(4, payload.GetProperty("party").GetProperty("size")[1].GetInt32());
+        Assert.Equal(1, payload.GetProperty("party").GetProperty("privacy").GetInt32());
+        Assert.Equal("join-me", payload.GetProperty("secrets").GetProperty("join").GetString());
+        Assert.Equal("spectate-me", payload.GetProperty("secrets").GetProperty("spectate").GetString());
+        Assert.Equal("match-me", payload.GetProperty("secrets").GetProperty("match").GetString());
+        Assert.True(payload.GetProperty("instance").GetBoolean());
+        Assert.Equal("Visit", payload.GetProperty("buttons")[0].GetProperty("label").GetString());
+        Assert.Null(client.CurrentPresence);
+        // A wrong nonce and an unrelated event with the right nonce cannot complete a request.
+        await server.WriteAsync(1, """{"cmd":"SET_ACTIVITY","nonce":"stale","data":null}""");
+        await server.WriteAsync(1, $$"""{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","nonce":{{command.GetProperty("nonce").GetRawText()}},"data":{"secret":"a"} }""");
+        await server.WriteAsync(3, "barrier");
+        Assert.Equal(4, (await server.ReadAsync()).Opcode);
+        Assert.False(publish.IsCompleted);
+        await server.AckAsync(command, """{"name":"Pilot"}""");
+        await publish;
+        Assert.Same(activity, client.CurrentPresence);
+
+        await client.SetPresenceAsync(activity.WithButtons(new ActivityButton("Visit", "https://example.com")), server.Token);
+        Task first = client.UpdatePresenceAsync(current => current.WithState("Testing"), server.Token);
+        Task second = client.UpdatePresenceAsync(current => current.WithDetails("Finished"), server.Token);
+        JsonElement update = await server.CommandAsync("SET_ACTIVITY");
+        Assert.Equal("Testing", update.GetProperty("args").GetProperty("activity").GetProperty("state").GetString());
+        await server.AckAsync(update);
+        update = await server.CommandAsync("SET_ACTIVITY");
+        JsonElement final = update.GetProperty("args").GetProperty("activity");
+        Assert.Equal("Testing", final.GetProperty("state").GetString());
+        Assert.Equal("Finished", final.GetProperty("details").GetString());
+        await server.AckAsync(update);
+        await Task.WhenAll(first, second);
+
+        Task clearing = client.ClearPresenceAsync(server.Token);
+        JsonElement clear = await server.CommandAsync("SET_ACTIVITY");
+        Assert.Equal(JsonValueKind.Null, clear.GetProperty("args").GetProperty("activity").ValueKind);
+        await server.AckAsync(clear);
+        await clearing;
+        Assert.Null(client.CurrentPresence);
+    }
+
+    [Fact]
+    public async Task ClearsOwnedPresenceOnDispose()
+    {
+        await using var server = new Fixture();
+        await using var client = CreateClient(server);
+        await ConnectAsync(client, server);
+        Task publishing = client.SetPresenceAsync(DiscordActivity.Create().WithState("Testing"), server.Token);
+        await server.AckAsync(await server.CommandAsync("SET_ACTIVITY"));
+        await publishing;
+
+        Task disposing = client.DisposeAsync().AsTask();
+        JsonElement clear = await server.CommandAsync("SET_ACTIVITY");
+        Assert.Equal(JsonValueKind.Null, clear.GetProperty("args").GetProperty("activity").ValueKind);
+        await server.AckAsync(clear);
+        (int opcode, JsonElement close) = await server.ReadJsonAsync();
+        Assert.Equal(2, opcode);
+        Assert.Equal("123456789", close.GetProperty("client_id").GetString());
+        await disposing;
+        Assert.False(client.IsConnected);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.ConnectAsync(server.Token));
+    }
+
+    [Fact]
+    public async Task RejectsInvalidPresenceAndSnapshotsButtons()
+    {
+        var activity = DiscordActivity.Create();
+        Assert.Throws<ArgumentException>(() => activity.WithDetails(new string('é', 65)));
+        Assert.Throws<ArgumentException>(() => activity.WithState("Running", "file:///test"));
+        Assert.Throws<ArgumentException>(() => activity.WithParty(new("party", 2, 1)));
+        Assert.Throws<ArgumentException>(() => activity.WithTimestamps(DateTimeOffset.UnixEpoch.AddSeconds(1), DateTimeOffset.UnixEpoch));
+        var button = new ActivityButton("Site", "https://example.com");
+        Assert.Throws<ArgumentException>(() => activity.WithButtons(button, button, button));
+        ActivityButton[] buttons = [button];
+        DiscordActivity snapshot = activity.WithButtons(buttons);
+        buttons[0] = button with { Label = "Changed" };
+        Assert.Same(button, Assert.Single(snapshot.Buttons));
+        Assert.Empty(activity.Buttons);
+        await using var client = new DiscordPresenceClient("123");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SetPresenceAsync(snapshot, TestContext.Current.CancellationToken));
+    }
+
+    internal static DiscordPresenceClient CreateClient(Fixture fixture, TimeSpan? commandTimeout = null) =>
+        new("123456789", new()
+        {
+            Transport = fixture.Transport,
+            AutoReconnect = false,
+            ProcessId = 4321,
+            CommandTimeout = commandTimeout ?? TimeSpan.FromSeconds(2)
+        });
+
+    internal static async Task ConnectAsync(DiscordPresenceClient client, Fixture server, bool fragmented = false)
+    {
+        Task<DiscordConnection> connecting = client.ConnectAsync(server.Token);
+        await server.AcceptAsync();
+        await server.ReadyAsync(fragmented);
+        DiscordConnection connection = await connecting;
+        Assert.Equal("Pilot", connection.User.DisplayName);
+        Assert.Equal("pilot", connection.User.Username);
+        Assert.Equal("cdn.discordapp.com", connection.Configuration?.CdnHost);
+        Assert.True(client.IsConnected);
+    }
+}
